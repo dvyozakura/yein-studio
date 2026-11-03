@@ -13,6 +13,7 @@ import { createApi, DEFAULT_API, checkBase } from './lib/api.mjs';
 if (process.env.YEIN_STUDIO_USERDATA) app.setPath('userData', process.env.YEIN_STUDIO_USERDATA);
 if (!app.requestSingleInstanceLock() && !process.env.YEIN_STUDIO_USERDATA) app.quit();
 
+const UPDATE_URL = 'https://dev.yein.jp/download/update/';
 let win = null;
 let projectRoot = null;
 let previewServer = null;
@@ -222,7 +223,12 @@ app.whenReady().then(async () => {
   if (app.isPackaged && !process.env.YEIN_STUDIO_NO_UPDATE) {
     try {
       const { autoUpdater } = createRequire(import.meta.url)('electron-updater');
-      // Feed comes from package.json build.publish (https://dev.yein.jp/download/update/); sha512 is verified by electron-updater.
+      // Only the https feed on dev.yein.jp (same as package.json build.publish). electron-updater verifies the
+      // installer's sha512 from latest.yml before installing; no downgrades, no pre-releases.
+      if (!UPDATE_URL.startsWith('https://dev.yein.jp/')) throw new Error('update feed must be https://dev.yein.jp/');
+      autoUpdater.setFeedURL({ provider: 'generic', url: UPDATE_URL });
+      autoUpdater.allowDowngrade = false;
+      autoUpdater.allowPrerelease = false;
       autoUpdater.on('error', (err) => console.error('[updater]', err?.message || err));
       autoUpdater.checkForUpdatesAndNotify();
     } catch (e) {

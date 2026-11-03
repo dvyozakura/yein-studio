@@ -126,3 +126,31 @@ test('/download with a (dummy) release: page, installer, latest.yml with sha512'
     }
   } finally { await t.close(); }
 });
+
+test('Tools/release.mjs: copies the installer, writes latest.json (history) + latest.yml; /download serves it', async () => {
+  const { publishRelease } = await import('../Tools/release.mjs');
+  const t = await startTestApp();
+  const dist = path.join(t.tmp, 'dist');
+  try {
+    fs.mkdirSync(dist, { recursive: true });
+    fs.writeFileSync(path.join(dist, 'yein-Studio-Setup-0.1.0.exe'), 'MZ v1');
+    fs.writeFileSync(path.join(dist, 'yein-Studio-Setup-0.1.0.exe.blockmap'), 'bm');
+    await publishRelease({ distDir: dist, outDir: t.cfg.releasesDir, version: '0.1.0', notes: ['最初の版'] });
+    fs.writeFileSync(path.join(dist, 'yein-Studio-Setup-0.2.0.exe'), 'MZ v2 bigger');
+    const rel = await publishRelease({ distDir: dist, outDir: t.cfg.releasesDir, version: '0.2.0', notes: ['プレビューを改善'] });
+    const j = JSON.parse(fs.readFileSync(path.join(t.cfg.releasesDir, 'latest.json'), 'utf8'));
+    assert.equal(j.version, '0.2.0');
+    assert.equal(j.sha512, crypto.createHash('sha512').update('MZ v2 bigger').digest('base64'));
+    assert.deepEqual(j.history.map((h) => h.version), ['0.1.0']);
+    assert.ok(fs.existsSync(path.join(t.cfg.releasesDir, 'yein-Studio-Setup-0.1.0.exe.blockmap')));
+    const yml = fs.readFileSync(path.join(t.cfg.releasesDir, 'latest.yml'), 'utf8');
+    assert.ok(yml.includes(`sha512: ${rel.sha512}`) && yml.includes('size: 12'));
+    const page = await (await fetch(t.dev + '/download')).text();
+    assert.match(page, /最新版 0\.2\.0/);
+    assert.match(page, /プレビューを改善/);
+    assert.match(page, /最初の版/);
+    assert.equal(await (await fetch(t.dev + '/download/update/latest.yml')).text(), yml);
+    assert.equal(await (await fetch(t.dev + '/download/update/yein-Studio-Setup-0.2.0.exe')).text(), 'MZ v2 bigger');
+    await assert.rejects(publishRelease({ distDir: dist, outDir: t.cfg.releasesDir, version: '9.9.9' }), /インストーラーがありません/);
+  } finally { await t.close(); }
+});

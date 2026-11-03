@@ -98,6 +98,16 @@ test('shared/SKILL.md is the production skills/yein-game/SKILL.md (+ dev section
   assert.ok(ours.startsWith(norm(fs.readFileSync(prod, 'utf8'))), 'starts with the production SKILL.md verbatim');
 });
 
+test('installer config: NSIS, unsigned, update feed only https://dev.yein.jp/download/update/', () => {
+  const pkg = JSON.parse(fs.readFileSync(new URL('../studio/package.json', import.meta.url), 'utf8'));
+  assert.equal(pkg.build.win.target, 'nsis');
+  assert.deepEqual(pkg.build.publish, [{ provider: 'generic', url: 'https://dev.yein.jp/download/update/' }]);
+  const main = fs.readFileSync(new URL('../studio/main.mjs', import.meta.url), 'utf8');
+  assert.match(main, /const UPDATE_URL = 'https:\/\/dev\.yein\.jp\/download\/update\/';/);
+  assert.match(main, /setFeedURL\(\{ provider: 'generic', url: UPDATE_URL \}\)/);
+  assert.match(main, /allowDowngrade = false/);
+});
+
 test('project paths cannot escape the project folder', () => {
   const dir = tmpdir();
   try {
