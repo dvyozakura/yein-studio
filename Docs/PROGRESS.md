@@ -1,5 +1,10 @@
 # PROGRESS(先頭が最新)
 
+## 2026-11-04 人への質問を QUESTIONS.md に整理 + alert/confirm の警告
+- これまで PROGRESS の「人が確認すること」に散らばっていた判断待ちを `Docs/QUESTIONS.md` の Q1〜Q5 にまとめた。**返事は `Docs/ANSWERS.md` に「Q番号: 答え」で。**
+- Q3 の既定 (a) を先に入れた: 提出前チェックで `alert` / `confirm` / `prompt` を使っていると警告(投稿は止めない)。play-dev の iframe ではこれらが何も表示しないため。
+- テスト: `tests/zipcheck.test.mjs` に 1 件。結果: lint 問題 0、test 95/95、smoke OK、check-ports OK、e2e 5/5、e2e --studio 9/9。
+
 ## 2026-11-04 TASKS から: Studio のアイコン(仮)
 - `Tools/make-icon.mjs`: 画像ツールもパッケージも使わず、図形を描いて PNG(node:zlib)→ ICO(256/48/32/16)を作る。`studio/build/icon.ico`・`icon.png` を生成してコミット。
 - **直した設定**: `signAndEditExecutable: false` は署名だけでなく exe へのアイコン書き込みも止めていた → `signExecutable: false` に(署名しないのは同じ)。作り直したインストーラーの `yein Studio.exe` にアイコンが入ったことを確認。
