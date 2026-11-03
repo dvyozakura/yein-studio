@@ -1,5 +1,14 @@
 # PROGRESS(先頭が最新)
 
+## 2026-11-04 TASKS から: Studio のアイコン(仮)
+- `Tools/make-icon.mjs`: 画像ツールもパッケージも使わず、図形を描いて PNG(node:zlib)→ ICO(256/48/32/16)を作る。`studio/build/icon.ico`・`icon.png` を生成してコミット。
+- **直した設定**: `signAndEditExecutable: false` は署名だけでなく exe へのアイコン書き込みも止めていた → `signExecutable: false` に(署名しないのは同じ)。作り直したインストーラーの `yein Studio.exe` にアイコンが入ったことを確認。
+- テスト: アイコンが正しい ICO で生成スクリプトと一致すること(`tests/studio-lib.test.mjs`)。
+- 結果: lint 問題 0、test 94/94、smoke OK、check-ports OK、e2e 5/5、e2e --studio 9/9(パッケージ版を含む)。
+
+### 人が確認すること
+- [ ] `studio/build/icon.png` を見て、仮のアイコンでよいか(本物を作ったら `icon.ico` を差し替え)
+
 ## 2026-11-04 TASKS から: Studio の「更新があります」表示
 - インストール版で新しい版が見つかると、上に帯が出る:「新しい版 x.y.z をダウンロードしています… n%」→「準備ができました」+「再起動して更新」ボタン(押すと保存してから再起動・更新。押さなくても閉じたときに更新)。
 - 接続先(https://dev.yein.jp/download/update/ 固定)・sha512 確認・ダウングレードなしは前のまま。OS 通知だけの `checkForUpdatesAndNotify` はやめて、イベントを画面に送る形に。
