@@ -1,5 +1,14 @@
 # PROGRESS(先頭が最新)
 
+## 2026-11-04 TASKS から: アクセスログ
+- dev / play-dev の全 HTTP リクエストを `Logs/access-YYYY-MM-DD.log` に 1 行ずつ(JSON)。日ごとに分かれ、14 日より古いファイルは自動で消える。1 日 50MB まで。
+- 秘密は残らない: クエリ文字列なし、トークンのような長い区間は `:tok`、Cookie・ヘッダ・User-Agent なし、IP は末尾を 0 に(DECISIONS)。
+- テスト: `tests/accesslog.test.mjs` 3 件(伏せ字・IP、日替わり・削除・上限、本物のサーバーでログインや一時公開や Bearer を叩いてもセッション・トークン・コード・クエリ・生 IP がファイルに出ないこと)。
+- 結果: lint 問題 0、test 93/93、smoke OK、check-ports OK、e2e 5/5。テストは一時フォルダにだけ書く(本物の `Logs/` に access ログが無いことを確認)。
+
+### 人が確認すること
+- [ ] start.bat で起動したあと `Logs/access-<今日>.log` ができること。見せたくない項目があれば DECISIONS の形を変える
+
 ## 2026-11-04 TASKS から: 掲載の取り消し
 - 管理画面の投稿の詳細に「掲載の取り消し」: `backups/<id>-<日時>` の一覧と「この版に戻す」、今 games フォルダにあるときは「yein から外す」。どちらも確認ダイアログの後だけ。
 - 戻す: 掲載と同じく**再チェックしてから**コピー、今の版は backups に退避、戻した backup は残る。外す: games フォルダから backups へ移す。操作ログに `restore` / `restore_blocked` / `unpublish`。
