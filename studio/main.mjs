@@ -93,7 +93,8 @@ handle('project:openDialog', async () => {
 });
 handle('project:open', (dir) => openProject(String(dir)));
 handle('project:new', async ({ template, parentDir, folder, name }) => {
-  let parent = parentDir;
+  // YEIN_STUDIO_PICK_DIR: automated tests answer the native folder picker with this folder.
+  let parent = parentDir || process.env.YEIN_STUDIO_PICK_DIR;
   if (!parent) {
     const r = await dialog.showOpenDialog(win, { title: '作る場所(フォルダ)を選ぶ', properties: ['openDirectory', 'createDirectory'] });
     if (r.canceled || !r.filePaths[0]) return null;

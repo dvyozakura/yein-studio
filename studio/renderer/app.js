@@ -322,7 +322,7 @@
       <label for="np-name">ゲーム名</label><input id="np-name" type="text" value="わたしのゲーム" maxlength="60">
       <p class="muted">次に「作る場所」のフォルダを選びます。そこに ID の名前でフォルダができます。</p>`, [
       { label: 'キャンセル' },
-      { label: '作る', primary: true, onClick: async () => {
+      { label: '作る', primary: true, id: 'np-create', onClick: async () => {
         const template = body.querySelector('input[name=tpl]:checked').value;
         const p = await unwrap(S.newProject({ template, folder: body.querySelector('#np-id').value.trim(), name: body.querySelector('#np-name').value.trim() }));
         if (p) await loadProject(p);
