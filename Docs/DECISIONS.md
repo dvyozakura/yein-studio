@@ -88,3 +88,4 @@
   秘密を残さないため: クエリ文字列は捨てる、16 文字以上の英数字の区間(一時公開トークン・配信キーなど)は `:tok` に置き換え、ヘッダ・Cookie・User-Agent は記録しない、IP は IPv4 の最後の 1 つを 0、IPv6 は先頭 3 区切りまで。WS の接続は記録しない(HTTP だけ)。
 - Studio のアイコンは仮のもの(`Tools/make-icon.mjs` が図形だけで生成: 濃い紺の角丸に、ピンクの中心と白い 3 人)。`studio/build/icon.ico`(256/48/32/16)と `icon.png`。本物のデザインができたら `studio/build/icon.ico` を差し替えるだけ(差し替えたら tests/studio-lib.test.mjs のアイコン一致テストは消すか直す)。
 - electron-builder の `win.signAndEditExecutable: false` → `win.signExecutable: false` に変更。前者は署名だけでなく exe へのアイコン・バージョン情報の書き込みも止めていたため。署名しないのは同じ。
+- alert / confirm / prompt(QUESTIONS Q3 の既定 (a)): play-dev の iframe は仕様どおり `allow-scripts` だけのまま。提出前チェック(サーバー・Studio 共通の `shared/submission-rules.mjs`)に**警告** `modal_dialog` を追加(エラーではないので投稿・提出は止めない)。html/js のみ、`x.confirm()` のようなメソッド呼び出しは対象外。Q3 で (b) と返事が来たら、play-dev に `allow-modals` を足して警告を消す。

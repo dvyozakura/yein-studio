@@ -121,6 +121,23 @@ test('warnings: external URL and missing SDK', () => {
   assert.deepEqual(scanSource('a.svg', '<svg xmlns="http://www.w3.org/2000/svg"></svg>'), []);
 });
 
+test('warning: alert/confirm/prompt do nothing in the sandboxed game frame (warning only)', () => {
+  const codes = (p, t) => scanSource(p, t).map((x) => x.code);
+  assert.deepEqual(codes('main.js', 'if (confirm("やめる?")) end();'), ['modal_dialog']);
+  assert.deepEqual(codes('index.html', '<script>window.alert("x")</script>'), ['modal_dialog']);
+  assert.deepEqual(codes('a.js', 'const n = prompt ("name")'), ['modal_dialog']);
+  for (const ok of ['yein.confirm(x)', 'dialog.prompt(1)', 'myalert(1)', 'const confirmed = true;', 'function showAlert(){}']) {
+    assert.deepEqual(codes('a.js', ok), [], ok);
+  }
+  assert.deepEqual(codes('style.css', 'a{} /* alert( */'), [], 'css not scanned');
+  const r = checkProject([
+    { path: 'game.json', size: 20, text: '{"name":"x","description":"d"}' },
+    { path: 'index.html', size: 50, text: '<script src="/yein-sdk.js"></script><script>alert(1)</script>' },
+  ]);
+  assert.equal(r.ok, true, 'not an error');
+  assert.ok(r.warnings.some((x) => x.code === 'modal_dialog' && x.path === 'index.html'));
+});
+
 test('path rules unit', () => {
   assert.equal(checkEntryPath('assets/img/a.png'), null);
   assert.equal(checkEntryPath('assets/'), null);

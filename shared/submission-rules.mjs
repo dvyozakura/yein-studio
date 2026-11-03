@@ -174,6 +174,11 @@ export function scanSource(path, text) {
     warnings.push(issue('external_url', `外部への通信の可能性: ${p.what}(${m[0].slice(0, 60)})`, path));
     break;
   }
+  // The game iframe is sandbox="allow-scripts" only: alert / confirm / prompt do nothing there.
+  if (ext === 'html' || ext === 'js') {
+    const d = s.match(/(?<![\w$.])(?:window\.)?(alert|confirm|prompt)\s*\(/);
+    if (d) warnings.push(issue('modal_dialog', `${d[1]}() はゲームの画面では使えません(何も表示されません)。画面の中にボタンやメッセージを作ってください`, path));
+  }
   return warnings;
 }
 
