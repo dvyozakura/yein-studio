@@ -78,3 +78,7 @@
 - QR は `shared/qr.mjs` に自作(バイトモード、誤り訂正 M、バージョン 1〜10)。
 - Studio の API トークンは `ys_` + 43 文字。名前を付けられる(既定 "yein Studio")。
 - `/download/update/latest.yml` は `releases/latest.yml` 優先、無ければ `latest.json` から生成。
+
+## 夜間セッション2(Studio)
+- Studio 内蔵サーバーのゲーム配信 CSP は `frame-ancestors http://127.0.0.1:<port> file:`。frame-ancestors は祖先すべて(部屋ページ + Studio の file:// 画面)と照合されるため、`file:` が無いとゲームが読み込まれない(e2e で確認)。play-dev の CSP は変えていない。トークン付き URL と 127.0.0.1 限定は維持。
+- Studio の e2e はウィンドウを表示しない(`YEIN_STUDIO_HIDDEN=1`)。この状態だと別オリジンの iframe(部屋ページ)にマウス入力が届かないため、入れ子の iframe のボタンは DOM の `click()` で押す。

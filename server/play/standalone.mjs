@@ -28,7 +28,8 @@ export async function startStudioServer({ projectDir, playPublicDir, dictPath, l
   const gameCsp = () => [
     "default-src 'none'", "script-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:", "media-src 'self' blob:", "font-src 'self'",
-    `connect-src 'self' ws://127.0.0.1:${port}`, `frame-ancestors ${origin()}`, "base-uri 'none'", "form-action 'none'",
+    // frame-ancestors is checked against every ancestor: room page (127.0.0.1) and the Studio window itself (file://).
+    `connect-src 'self' ws://127.0.0.1:${port}`, `frame-ancestors ${origin()} file:`, "base-uri 'none'", "form-action 'none'",
   ].join('; ');
   // The room page is framed by the Studio window (file://), so frame-ancestors is open; the URL needs the token.
   const roomCsp = () => `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws://127.0.0.1:${port}; frame-src 'self'; base-uri 'none'; form-action 'none'`;
