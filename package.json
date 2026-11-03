@@ -1,0 +1,17 @@
+{
+  "name": "yein-dev",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "dev.yein.jp (game submissions) + play-dev.yein.jp (debug rooms) + yein Studio",
+  "scripts": {
+    "test": "node Tools/test.mjs",
+    "lint": "node Tools/lint.mjs",
+    "smoke": "node Tools/smoke.mjs",
+    "e2e": "node Tools/e2e.mjs",
+    "check-ports": "node Tools/check-ports.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

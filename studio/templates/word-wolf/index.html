@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ワードウルフ</title>
+<link rel="stylesheet" href="/game-base.css">
+<style>
+  #word { font-size: 2.4rem; font-weight: 800; text-align: center; padding: 18px; }
+  #votes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr)); gap: 8px; }
+  #votes button.chosen { outline: 3px solid var(--ok); }
+  #tally li { padding: 4px 0; }
+</style>
+</head>
+<body>
+<!-- ワードウルフ型: お題は yein.to() で一人ずつ配る(state には入れない)。投票は action で集計 -->
+<section id="wait" class="screen center" hidden>
+  <h1>🐺 ワードウルフ</h1>
+  <p class="muted">みんなに同じお題が配られる…ひとりを除いて。話し合って、違うお題の「ウルフ」を当てよう。</p>
+  <div class="right-hand"><button id="start" hidden>お題を配る</button></div>
+  <p id="wait-guest" class="muted" hidden>ホストが始めるのを待っています</p>
+</section>
+
+<section id="talk" class="screen" hidden>
+  <p class="muted">あなたのお題(ほかの人に見せないで)</p>
+  <div id="word" class="card">…</div>
+  <p>話し合い のこり <strong id="timer"></strong></p>
+  <div class="right-hand"><button id="to-vote" hidden>投票にすすむ</button></div>
+</section>
+
+<section id="vote" class="screen" hidden>
+  <h1>ウルフだと思う人に投票</h1>
+  <div id="votes"></div>
+  <p id="vote-status" class="muted"></p>
+</section>
+
+<section id="result" class="screen" hidden>
+  <h1 id="verdict"></h1>
+  <div class="card">
+    <p>ウルフ: <strong id="wolf-name"></strong></p>
+    <p>みんなのお題: <strong id="major"></strong> / ウルフのお題: <strong id="minor"></strong></p>
+  </div>
+  <ul id="tally"></ul>
+  <div class="right-hand">
+    <button id="again" hidden>もう一回</button>
+    <button id="lobby" class="secondary" hidden>ロビーへ戻る</button>
+  </div>
+</section>
+
+<script src="/yein-sdk.js"></script>
+<script>
+(async () => {
+  const yein = await Yein.connect();
+  const $ = (s) => document.querySelector(s);
+  const name = (id) => (yein.player(id) || { name: '?' }).name;
+  const PAIRS = [['りんご', 'なし'], ['犬', '猫'], ['海', 'プール'], ['カレー', 'シチュー'], ['電車', 'バス'], ['夏', '冬'], ['ピアノ', 'ギター'], ['サッカー', '野球']];
+  const TALK_MS = 3 * 60_000;
+  let myWord = null;
+  let myVote = null;
+  let timerId = 0;
+
+  function show(id) { for (const x of ['wait', 'talk', 'vote', 'result']) $('#' + x).hidden = x !== id; }
+
+  // Private word: arrives via yein.to(). If we reconnected and lost it, ask the host again.
+  yein.on('to', ({ name: kind, data }) => {
+    if (kind === 'word') { myWord = data.word; $('#word').textContent = myWord; }
+  });
+
+  function applyState(s) {
+    if (!s) return;
+    clearInterval(timerId);
+    if (s.phase === 'wait') {
+      show('wait');
+      myWord = null; myVote = null;
+      $('#start').hidden = !yein.isHost;
+      $('#wait-guest').hidden = yein.isHost;
+    }
+    if (s.phase === 'talk') {
+      show('talk');
+      if (!myWord) { $('#word').textContent = '…'; yein.action('myword'); }
+      const tick = () => {
+        const left = Math.max(0, s.endAt - Date.now());
+        $('#timer').textContent = `${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}`;
+      };
+      tick();
+      timerId = setInterval(tick, 500);
+      $('#to-vote').hidden = !yein.isHost;
+    }
+    if (s.phase === 'vote') {
+      show('vote');
+      const box = $('#votes');
+      box.innerHTML = '';
+      for (const id of s.members) {
+        if (id === yein.me.id) continue;
+        const b = document.createElement('button');
+        b.className = 'secondary' + (myVote === id ? ' chosen' : '');
+        b.textContent = name(id);
+        b.addEventListener('click', () => { myVote = id; yein.action('vote', { target: id }); applyState(yein.state); });
+        box.append(b);
+      }
+      $('#vote-status').textContent = `${s.voted.length} / ${s.members.length} 人が投票`;
+    }
+    if (s.phase === 'result') {
+      show('result');
+      $('#verdict').textContent = s.caught ? '🎉 ウルフを見つけた!みんなの勝ち' : '🐺 ウルフの勝ち!';
+      $('#wolf-name').textContent = name(s.wolf);
+      $('#major').textContent = s.words[0];
+      $('#minor').textContent = s.words[1];
+      $('#tally').innerHTML = '';
+      for (const [id, n] of Object.entries(s.tally).sort((a, b) => b[1] - a[1])) {
+        const li = document.createElement('li');
+        li.textContent = `${name(id)}: ${n} 票`;
+        $('#tally').append(li);
+      }
+      $('#again').hidden = !yein.isHost;
+      $('#lobby').hidden = !yein.isHost;
+    }
+  }
+  yein.on('state', applyState);
+
+  if (yein.isHost) {
+    let secret = null; // {words, wolf} — kept on the host only
+    let votes = {};
+    const deal = () => {
+      const members = yein.players.filter((p) => p.connected).map((p) => p.id);
+      if (members.length < 2) { yein.toast('2 人以上で遊んでください'); return; }
+      const pair = PAIRS[Math.floor(yein.rng() * PAIRS.length)];
+      const words = yein.rng() < 0.5 ? pair : [pair[1], pair[0]];
+      const wolf = members[Math.floor(yein.rng() * members.length)];
+      secret = { words, wolf, members };
+      votes = {};
+      for (const id of members) yein.to(id, 'word', { word: id === wolf ? words[1] : words[0] });
+      yein.setState({ phase: 'talk', endAt: Date.now() + TALK_MS, members });
+    };
+    const finishIfDone = () => {
+      const s = yein.state;
+      if (!s || s.phase !== 'vote') return;
+      const online = new Set(yein.players.filter((p) => p.connected).map((p) => p.id));
+      const need = s.members.filter((id) => online.has(id));
+      if (need.length && need.every((id) => id in votes)) {
+        const tally = {};
+        for (const t of Object.values(votes)) tally[t] = (tally[t] || 0) + 1;
+        const top = Math.max(...Object.values(tally));
+        const leaders = Object.keys(tally).filter((id) => tally[id] === top);
+        yein.setState({ phase: 'result', wolf: secret.wolf, words: secret.words, tally, caught: leaders.length === 1 && leaders[0] === secret.wolf });
+      } else {
+        yein.patchState({ voted: Object.keys(votes) });
+      }
+    };
+    yein.on('action', ({ from, name: act, data }) => {
+      const s = yein.state;
+      if (!s || !secret) return;
+      if (act === 'myword' && s.members && s.members.includes(from)) {
+        yein.to(from, 'word', { word: from === secret.wolf ? secret.words[1] : secret.words[0] });
+      }
+      if (act === 'vote' && s.phase === 'vote' && s.members.includes(from) && data && s.members.includes(data.target) && data.target !== from) {
+        votes[from] = data.target; // validate: members only, not yourself; may change vote
+        finishIfDone();
+      }
+    });
+    yein.on('players', () => finishIfDone());
+    $('#start').addEventListener('click', deal);
+    $('#to-vote').addEventListener('click', () => yein.patchState({ phase: 'vote', voted: [] }));
+    $('#again').addEventListener('click', () => yein.setState({ phase: 'wait' }));
+    $('#lobby').addEventListener('click', () => {
+      const s = yein.state || {};
+      yein.end({ title: 'ワードウルフ', text: s.wolf ? `ウルフは ${name(s.wolf)}(${s.words[1]})` : '' });
+    });
+    if (!yein.state) yein.setState({ phase: 'wait' });
+  }
+  applyState(yein.state);
+})();
+</script>
+</body>
+</html>

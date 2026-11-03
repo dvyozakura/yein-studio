@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>連打バトル</title>
+<link rel="stylesheet" href="/game-base.css">
+<style>
+  #tap { width: min(70vw, 280px); height: min(70vw, 280px); border-radius: 50%; font-size: 2rem; }
+  #tap:active { transform: scale(.96); }
+  .count { font-size: 3rem; font-weight: 800; }
+  #board li { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  #board { list-style: none; padding: 0; margin: 0; width: 100%; }
+</style>
+</head>
+<body>
+<!-- 連打バトル型: ホストがタイマー(endAt)とカウントを state で配る基本形 -->
+<section id="wait" class="screen center" hidden>
+  <h1>👆 連打バトル</h1>
+  <p class="muted">スタートしたら 10 秒間、ボタンをたくさん押そう。</p>
+  <div class="right-hand"><button id="start" hidden>スタート</button></div>
+  <p id="wait-guest" class="muted" hidden>ホストがスタートするのを待っています</p>
+</section>
+
+<section id="play" class="screen center" hidden>
+  <p>のこり <span id="timer" class="big">10</span> 秒</p>
+  <button id="tap">押す!</button>
+  <p class="count" id="mine">0</p>
+</section>
+
+<section id="result" class="screen" hidden>
+  <h1 id="winner"></h1>
+  <ol id="board"></ol>
+  <div class="right-hand">
+    <button id="again" hidden>もう一回</button>
+    <button id="lobby" class="secondary" hidden>ロビーへ戻る</button>
+  </div>
+</section>
+
+<script src="/yein-sdk.js"></script>
+<script>
+(async () => {
+  const yein = await Yein.connect();
+  const $ = (s) => document.querySelector(s);
+  const DURATION = 10_000;
+  const name = (id) => (yein.player(id) || { name: '?' }).name;
+  let timerId = 0;
+  let pending = 0;       // taps not yet sent to the host
+  let myTotal = 0;
+
+  function show(id) { for (const s of ['wait', 'play', 'result']) $('#' + s).hidden = s !== id; }
+
+  function applyState(s) {
+    if (!s) return;
+    clearInterval(timerId);
+    if (s.phase === 'wait') {
+      show('wait');
+      $('#start').hidden = !yein.isHost;
+      $('#wait-guest').hidden = yein.isHost;
+      myTotal = 0;
+    }
+    if (s.phase === 'play') {
+      show('play');
+      const tick = () => {
+        const left = Math.max(0, Math.ceil((s.endAt - Date.now()) / 1000));
+        $('#timer').textContent = left;
+        $('#tap').disabled = left <= 0;
+      };
+      tick();
+      timerId = setInterval(tick, 200);
+    }
+    if (s.phase === 'result') {
+      show('result');
+      const rows = Object.entries(s.counts).sort((a, b) => b[1] - a[1]);
+      $('#winner').textContent = rows.length ? `🏆 ${name(rows[0][0])} の勝ち!` : '結果';
+      $('#board').innerHTML = '';
+      for (const [id, n] of rows) {
+        const li = document.createElement('li');
+        li.innerHTML = '<span></span><strong></strong>';
+        li.firstChild.textContent = name(id);
+        li.lastChild.textContent = n + ' 回';
+        $('#board').append(li);
+      }
+      $('#again').hidden = !yein.isHost;
+      $('#lobby').hidden = !yein.isHost;
+    }
+  }
+  yein.on('state', applyState);
+
+  // Everyone: count taps locally, send them in small batches (keeps messages/sec low).
+  $('#tap').addEventListener('click', () => {
+    if (!yein.state || yein.state.phase !== 'play' || Date.now() > yein.state.endAt) return;
+    pending++;
+    myTotal++;
+    $('#mine').textContent = myTotal;
+  });
+  setInterval(() => {
+    if (pending > 0) { yein.action('tap', { n: pending }); pending = 0; }
+  }, 250);
+
+  if (yein.isHost) {
+    let counts = {};
+    let endTimer = 0;
+    const startRound = () => {
+      counts = {};
+      for (const p of yein.players) counts[p.id] = 0;
+      yein.setState({ phase: 'play', endAt: Date.now() + DURATION, counts });
+      clearTimeout(endTimer);
+      endTimer = setTimeout(() => yein.setState({ phase: 'result', counts }), DURATION + 600);
+    };
+    yein.on('action', ({ from, name: act, data }) => {
+      const s = yein.state;
+      if (act !== 'tap' || !s || s.phase !== 'play' || Date.now() > s.endAt + 500) return;
+      const n = Math.max(0, Math.min(30, Number(data && data.n) || 0)); // validate: at most 30 per batch
+      counts[from] = (counts[from] || 0) + n;
+    });
+    $('#start').addEventListener('click', startRound);
+    $('#again').addEventListener('click', () => yein.setState({ phase: 'wait' }));
+    $('#lobby').addEventListener('click', () => {
+      const s = yein.state || {};
+      const ranking = Object.entries(s.counts || {}).sort((a, b) => b[1] - a[1]).map(([playerId, n]) => ({ playerId, label: n + ' 回' }));
+      yein.end({ title: '連打バトル', ranking });
+    });
+    if (!yein.state) yein.setState({ phase: 'wait' });
+  }
+  applyState(yein.state);
+})();
+</script>
+</body>
+</html>

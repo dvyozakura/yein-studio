@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>管理 — yein dev</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="/">yein <span>dev</span> 管理</a>
+  <nav>
+    <a href="#" data-tab="subs">投稿</a>
+    <a href="#" data-tab="audit">操作ログ</a>
+    <a href="/me.html">アカウント</a>
+  </nav>
+</header>
+<main>
+  <section id="tab-subs">
+    <div class="row">
+      <label for="filter" style="margin:0">状態</label>
+      <select id="filter" style="width:auto">
+        <option value="">すべて</option>
+        <option value="review">審査中</option>
+        <option value="debug">デバッグ中</option>
+        <option value="published">掲載</option>
+        <option value="rejected">見送り</option>
+        <option value="withdrawn">取り下げ</option>
+      </select>
+      <button class="secondary" id="reload" type="button">再読み込み</button>
+    </div>
+    <div class="table-wrap card"><table>
+      <thead><tr><th>更新</th><th>ゲーム</th><th>作者</th><th>版</th><th>状態</th></tr></thead>
+      <tbody id="subs"></tbody>
+    </table></div>
+
+    <div id="detail" class="card" hidden>
+      <h2 id="d-title"></h2>
+      <p class="muted" id="d-meta"></p>
+      <form id="status-form">
+        <div class="row">
+          <select id="d-status" style="width:auto">
+            <option value="review">審査中</option>
+            <option value="debug">デバッグ中</option>
+            <option value="published">掲載</option>
+            <option value="rejected">見送り</option>
+            <option value="withdrawn">取り下げ</option>
+          </select>
+          <button type="submit">状態を保存</button>
+        </div>
+        <label for="d-note">メモ(作者にも表示されます)</label>
+        <textarea id="d-note" maxlength="2000"></textarea>
+      </form>
+      <div class="msg" id="d-msg"></div>
+      <div id="room" class="card" hidden>
+        <h2>デバッグ部屋</h2>
+        <p>部屋コード: <strong id="room-code" style="font-size:1.6rem;letter-spacing:.1em"></strong></p>
+        <p><a id="room-url" target="_blank" rel="noopener"></a></p>
+        <div class="qr" id="room-qr"></div>
+      </div>
+      <div id="versions"></div>
+    </div>
+  </section>
+
+  <section id="tab-audit" hidden>
+    <h1>操作ログ</h1>
+    <div class="table-wrap card"><table>
+      <thead><tr><th>日時</th><th>誰が</th><th>操作</th><th>対象</th><th>詳細</th></tr></thead>
+      <tbody id="audit"></tbody>
+    </table></div>
+  </section>
+</main>
+<script src="/common.js"></script>
+<script src="/admin/admin.js"></script>
+</body>
+</html>

@@ -61,7 +61,17 @@
 
 ---
 # 夜間セッション2: yein Studio
-**前のセッションの最後の項目まで終わったら止まらずにこちらへ。** STATUS.json は phase を「夜間セッション2」、total=9 にして項目1から。
+**前のセッションの最後の項目まで終わったら止まらずにこちらへ。** STATUS.json は phase を「夜間セッション2」、total=10 にして項目0から。
+
+## 0. 【あとから追加・次の区切りで先にこれ】セッション1の検証と本番との突き合わせ
+セッション1は許可の不具合でテストを実行できず、コミットもできず、本番フォルダも読めなかった(Docs/BLOCKERS.md)。overnight.ps1 を直したので、今はコマンドの実行と本番フォルダの読み取りができる。Studio の作業を続ける前に、ここを終わらせる。
+- まず `git add -A && git commit -m "feat: session 1 (untested)"` で現状をコミットする(履歴に残すため。壊れていてもよい)。
+- `C:\Users\izumi shota\Documents\yein\` の `server.js`・`lib/wsmini.js`・`public/room.html`・`public/yein-sdk.js`・`public/game-base.css`・`games/yozakura/server.mjs`・`tools/smoke.js` を読む(読むだけ)。
+- 自作した部屋の仕組み(`server/lib/wsmini.js`・`server/play/rooms.mjs`・`play-public/room.html`・`yein-sdk.js`・`game-base.css`)を**本番のコピーをベースにしたものに置き換える**。本番の WS プロトコル(`create/join/leave/profile/kick/setHost/pickGame/start/end/game{state,patch,action,event,to,sync}`)と SDK の API(`yein.me` はオブジェクト、`Yein.connect()`、`?mock=` など)を保ち、そこにセッション1の変更(WS の create 拒否、公開ID+秘密トークン、sandbox iframe、CSP、WS 上限、共通API の入口)を重ねる。本番と同じ形のゲーム(`games/tap-battle` などを一時フォルダにコピー)が**そのまま動く**ことをテストで確認する。
+- `shared/common-api.mjs` の辞書部分は `games/yozakura/server.mjs` のテーブル構造(`words(reading,surface,length)`, `prompts(length,position,char,answer,candidates)`, `metadata`)に合わせる。
+- `Docs/PORTAL_PATCH.md` を本番コードに対する実際の差分に書き直す。
+- `node Tools/lint.mjs` → `node Tools/test.mjs` → `node Tools/smoke.mjs` → `node Tools/check-ports.mjs` → `node Tools/e2e.mjs` を実行し、失敗を直して全部通す。通ったらコミット。
+- PROGRESS.md の先頭に「セッション1 検証結果」(実行したテストの件数・結果、本番コピーに置き換えた範囲)を書く。
 
 ## 1. Electron の雛形
 - `studio/`(独自 `package.json`。すでに `node_modules` があればそれを使い、無ければ `npm install electron monaco-editor electron-updater` と `-D electron-builder playwright`)。

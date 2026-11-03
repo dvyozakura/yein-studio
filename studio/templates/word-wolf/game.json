@@ -1,0 +1,12 @@
+{
+  "id": "word-wolf",
+  "name": "ワードウルフ",
+  "description": "ひとりだけ違うお題を持つ「ウルフ」を、話し合いと投票で見つける",
+  "icon": "🐺",
+  "minPlayers": 3,
+  "maxPlayers": 12,
+  "minutes": 5,
+  "tags": ["トーク"],
+  "author": "",
+  "entry": "index.html"
+}

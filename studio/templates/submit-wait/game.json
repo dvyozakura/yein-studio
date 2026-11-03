@@ -1,0 +1,12 @@
+{
+  "id": "submit-wait",
+  "name": "平均ピタリ",
+  "description": "みんなが出した数字の平均にいちばん近い人の勝ち",
+  "icon": "🎯",
+  "minPlayers": 2,
+  "maxPlayers": 16,
+  "minutes": 3,
+  "tags": ["数字"],
+  "author": "",
+  "entry": "index.html"
+}

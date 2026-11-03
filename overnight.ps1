@@ -64,9 +64,20 @@ function Save-CallLog([string]$reason) {
     if ($body) { Add-Content -Path Logs\overnight.log -Value $body -Encoding UTF8 }
 }
 
+# Non-interactive mode cannot show permission prompts: only commands in .claude/settings.json "allow" run.
+# Make sure .claude\settings.json exists BEFORE starting this script (checked below).
+# --add-dir lets Claude READ the production yein folder (copy source). Writes there are denied by settings.json.
+$prodDir = Join-Path (Split-Path $PSScriptRoot -Parent) "yein"
+$common = "--add-dir `"$prodDir`""
+if (-not (Test-Path .claude\settings.json)) {
+    Write-Host ".claude\settings.json is missing. Without it every command is refused in unattended mode. Create it first." -ForegroundColor Red
+    exit 1
+}
+
 function Start-Call {
     $script:call++
-    if ($script:call -eq 1) { $argStr = "-p `"$first`"" } else { $argStr = "-p --continue `"$next`"" }
+    # The prompt must come right after -p; --add-dir takes a list, so it goes last.
+    if ($script:call -eq 1) { $argStr = "-p `"$first`" $common" } else { $argStr = "-p --continue `"$next`" $common" }
     $script:callLog = "Logs\call_{0:D3}.log" -f $script:call
     $script:proc = Start-Process -FilePath $claudeExe -ArgumentList $argStr -WindowStyle Hidden -PassThru `
         -RedirectStandardOutput $script:callLog -RedirectStandardError ($script:callLog + ".err")

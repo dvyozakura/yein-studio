@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>yein play-dev</title>
+<link rel="stylesheet" href="/room.css">
+</head>
+<body>
+<div id="bar">
+  <span class="logo">yein <b>play-dev</b></span>
+  <span id="bar-code"></span>
+  <span id="bar-status"></span>
+  <button id="back" type="button" hidden>ロビーへ</button>
+</div>
+
+<main id="join" hidden>
+  <h1 id="join-title">部屋に入る</h1>
+  <p class="muted" id="join-game"></p>
+  <form id="join-form">
+    <label for="name">名前</label>
+    <input id="name" type="text" maxlength="20" autocomplete="nickname" required>
+    <button type="submit">入る</button>
+  </form>
+  <p class="note">これはテスト中のゲームです(yein の本番とは別のサーバー)。</p>
+</main>
+
+<main id="lobby" hidden>
+  <div class="code-box">部屋コード <strong id="code"></strong></div>
+  <h1 id="game-name"></h1>
+  <div id="result" hidden></div>
+  <h2>参加者 <span id="count"></span></h2>
+  <ul id="players"></ul>
+  <button id="start" type="button" hidden>ゲームを始める</button>
+  <p id="wait" class="muted" hidden>ホストが始めるのを待っています…</p>
+</main>
+
+<main id="message" hidden><h1 id="message-title"></h1><p id="message-text"></p></main>
+
+<div id="game" hidden></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="/room.js"></script>
+</body>
+</html>

@@ -1,0 +1,123 @@
+(function () {
+  const $ = (s) => document.querySelector(s);
+  let current = null;
+
+  document.querySelectorAll('[data-tab]').forEach((a) => a.addEventListener('click', (ev) => {
+    ev.preventDefault();
+    const tab = a.dataset.tab;
+    $('#tab-subs').hidden = tab !== 'subs';
+    $('#tab-audit').hidden = tab !== 'audit';
+    if (tab === 'audit') loadAudit();
+  }));
+
+  async function loadList() {
+    const st = $('#filter').value;
+    const r = await Dev.api('GET', '/api/admin/submissions' + (st ? `?status=${encodeURIComponent(st)}` : ''));
+    const tb = $('#subs');
+    tb.innerHTML = '';
+    if (!r.ok) { tb.innerHTML = `<tr><td colspan="5">${Dev.esc(Dev.msg(r))}</td></tr>`; return; }
+    for (const s of r.submissions) {
+      const tr = document.createElement('tr');
+      tr.style.cursor = 'pointer';
+      tr.innerHTML = `<td>${Dev.fmtDate(s.updatedAt)}</td><td><strong>${Dev.esc(s.name)}</strong><br><code>${Dev.esc(s.gameId)}</code></td>
+        <td>${Dev.esc(s.author.name)}<br><span class="muted">${Dev.esc(s.author.email)}</span></td>
+        <td>v${s.latestVersion ?? '-'} (${s.versionCount})</td>
+        <td><span class="badge ${Dev.esc(s.status)}">${Dev.esc(Dev.STATUS_LABEL[s.status] || s.status)}</span></td>`;
+      tr.addEventListener('click', () => openDetail(s.id));
+      tb.append(tr);
+    }
+    if (!r.submissions.length) tb.innerHTML = '<tr><td colspan="5" class="muted">投稿はありません</td></tr>';
+  }
+
+  async function openDetail(id) {
+    const r = await Dev.api('GET', `/api/admin/submissions/${id}`);
+    if (!r.ok) return;
+    current = r.submission;
+    location.hash = `s=${id}`;
+    $('#detail').hidden = false;
+    $('#room').hidden = true;
+    $('#d-title').textContent = `${current.name} (${current.gameId})`;
+    $('#d-meta').textContent = `作者: ${current.author.name} <${current.author.email}> ・ 投稿 ${Dev.fmtDate(current.createdAt)}`;
+    $('#d-status').value = current.status;
+    $('#d-note').value = current.note || '';
+    $('#d-msg').textContent = '';
+    const box = $('#versions');
+    box.innerHTML = '';
+    for (const v of r.versions) {
+      const card = document.createElement('div');
+      card.className = 'card';
+      const errs = (v.check.errors || []).map((e) => `<li class="msg ng">${Dev.esc(e.message)} ${e.path ? `<code>${Dev.esc(e.path)}</code>` : ''}</li>`).join('');
+      const warns = (v.check.warnings || []).map((e) => `<li>${Dev.esc(e.message)} ${e.path ? `<code>${Dev.esc(e.path)}</code>` : ''}</li>`).join('');
+      card.innerHTML = `
+        <h2>v${v.version} ${v.deleted ? '<span class="badge rejected">削除済み</span>' : ''}</h2>
+        <p class="muted">${Dev.fmtDate(v.createdAt)} ・ zip ${Dev.fmtSize(v.zipSize)} ・ 展開後 ${Dev.fmtSize(v.unpackedSize)} ・ ${v.fileCount} ファイル</p>
+        <div class="row actions"></div>
+        <h3>チェック結果</h3>
+        ${errs || warns ? `<ul class="list">${errs}${warns}</ul>` : '<p class="msg ok">問題なし</p>'}
+        <h3>game.json</h3><pre>${Dev.esc(JSON.stringify(v.game, null, 2))}</pre>
+        <details><summary>ファイル一覧 (${v.files.length})</summary>
+          <div class="table-wrap"><table><tbody>${v.files.map((f) => `<tr><td><code>${Dev.esc(f.path)}</code></td><td>${Dev.fmtSize(f.size)}</td></tr>`).join('')}</tbody></table></div>
+        </details>`;
+      if (!v.deleted) {
+        const room = document.createElement('button');
+        room.textContent = 'デバッグ部屋を作る';
+        room.addEventListener('click', () => makeRoom(v));
+        const pub = document.createElement('button');
+        pub.className = 'secondary';
+        pub.textContent = 'この版を掲載する';
+        pub.addEventListener('click', () => publish(v));
+        card.querySelector('.actions').append(room, pub);
+      }
+      box.append(card);
+    }
+  }
+
+  async function makeRoom(v) {
+    const r = await Dev.api('POST', `/api/admin/versions/${v.id}/debug-room`, {});
+    if (!r.ok) { Dev.show('#d-msg', Dev.msg(r), false); return; }
+    $('#room').hidden = false;
+    $('#room-code').textContent = r.code;
+    $('#room-url').textContent = r.url;
+    $('#room-url').href = r.url;
+    $('#room-qr').innerHTML = r.qrSvg; // server-generated SVG (no user input inside)
+    $('#room').scrollIntoView({ behavior: 'smooth' });
+  }
+
+  async function publish(v) {
+    const ok = confirm(`${current.gameId} v${v.version} を yein.jp の games フォルダにコピーして掲載します。\n既に同じ ID があれば backups に退避します。\nよろしいですか?`);
+    if (!ok) return;
+    const r = await Dev.api('POST', `/api/admin/versions/${v.id}/publish`, { confirm: true });
+    if (r.ok) {
+      Dev.show('#d-msg', `掲載しました: ${r.target}${r.backup ? `(旧版を ${r.backup} に退避)` : ''}`, true);
+      openDetail(current.id);
+      loadList();
+    } else {
+      Dev.show('#d-msg', `掲載できませんでした: ${Dev.msg(r)} ${(r.reasons || []).map((e) => e.message + (e.path ? `(${e.path})` : '')).join(' / ')}`, false);
+    }
+  }
+
+  $('#status-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    if (!current) return;
+    const r = await Dev.api('POST', `/api/admin/submissions/${current.id}/status`, { status: $('#d-status').value, note: $('#d-note').value });
+    Dev.show('#d-msg', r.ok ? '保存しました' : Dev.msg(r), r.ok);
+    loadList();
+  });
+
+  async function loadAudit() {
+    const r = await Dev.api('GET', '/api/admin/audit?limit=300');
+    const tb = $('#audit');
+    tb.innerHTML = '';
+    for (const l of r.log || []) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${Dev.fmtDate(l.at)}</td><td>${Dev.esc(l.actor)}</td><td>${Dev.esc(l.action)}</td><td>${Dev.esc(l.target)}</td><td><code>${Dev.esc(l.detail)}</code></td>`;
+      tb.append(tr);
+    }
+  }
+
+  $('#filter').addEventListener('change', loadList);
+  $('#reload').addEventListener('click', loadList);
+  loadList();
+  const m = location.hash.match(/s=(\d+)/);
+  if (m) openDetail(Number(m[1]));
+})();

@@ -10,6 +10,8 @@ Logs/
 dist/
 studio/dist/
 studio/node_modules/
+studio/app-shared/
+test-results/
 *.sqlite
 *.sqlite-journal
 *.sqlite-wal

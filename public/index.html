@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>yein dev — ゲーム投稿</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="/">yein <span>dev</span></a>
+  <nav>
+    <a href="/download">yein Studio</a>
+    <a href="/submit.html" data-auth="in" hidden>投稿</a>
+    <a href="/mine.html" data-auth="in" hidden>自分の投稿</a>
+    <a href="/me.html" data-auth="in" hidden>アカウント</a>
+    <a href="/admin/" data-auth="admin" hidden>管理</a>
+    <a href="/login.html" data-auth="out">ログイン</a>
+  </nav>
+</header>
+<main>
+  <h1>yein のゲームを作って、投稿しよう</h1>
+  <p><a href="https://yein.jp">yein</a> は、部屋を作ってみんなのスマホで同じゲームを遊ぶパーティーゲームのポータルです。
+  ここ dev.yein.jp では、誰でも yein 用のゲームを zip で投稿できます。管理者が友達と試して、良ければ yein.jp に掲載します。</p>
+  <ul class="list">
+    <li>ゲームは <code>game.json</code> + <code>index.html</code> + 素材の zip(10MB まで)</li>
+    <li>作るのが初めてなら、デスクトップアプリ <a href="/download">yein Studio</a> がおすすめ(テンプレ・プレビュー・提出まで)</li>
+    <li>パスワードはありません。メールに届くリンク(またはコード)でログインします</li>
+  </ul>
+
+  <div data-auth="out">
+    <div class="card">
+      <h2>はじめての人(登録)</h2>
+      <form id="reg">
+        <label for="reg-email">メールアドレス</label>
+        <input id="reg-email" type="email" autocomplete="email" required maxlength="254">
+        <label for="reg-name">表示名(作者名として表示)</label>
+        <input id="reg-name" type="text" required maxlength="30">
+        <div class="row" style="margin-top:12px"><button type="submit">登録してメールを受け取る</button></div>
+        <div class="msg" id="reg-msg"></div>
+      </form>
+    </div>
+    <div class="card">
+      <h2>登録済みの人</h2>
+      <p class="muted">ログインは <a href="/login.html">ログインページ</a> から。</p>
+    </div>
+  </div>
+
+  <div data-auth="in" hidden class="card">
+    <h2>ようこそ</h2>
+    <div class="row"><a class="btn" href="/submit.html">ゲームを投稿する</a><a class="btn secondary" href="/mine.html">自分の投稿</a></div>
+  </div>
+</main>
+<script src="/common.js"></script>
+<script src="/index.js"></script>
+</body>
+</html>
