@@ -86,3 +86,5 @@
 - 戻すときも掲載と同じ再チェックをかける。そのため `server.mjs` 入りの本番ゲーム(夜桜など、投稿ではなく本番に直接置いたもの)の backup は画面からは戻せない(手で戻す)。投稿ゲームの規則を本番フォルダに書き込む全経路で守るため。
 - dev / play-dev のアクセスログ: `Logs/access-YYYY-MM-DD.log`(JSON 1 行 = 1 リクエスト: t, srv(dev/play), m, p, s, ms, ip)。日ごとに新しいファイル、14 日より古いものは自動削除、1 日 50MB まで(超えたらその日は記録をやめる)。
   秘密を残さないため: クエリ文字列は捨てる、16 文字以上の英数字の区間(一時公開トークン・配信キーなど)は `:tok` に置き換え、ヘッダ・Cookie・User-Agent は記録しない、IP は IPv4 の最後の 1 つを 0、IPv6 は先頭 3 区切りまで。WS の接続は記録しない(HTTP だけ)。
+- Studio のアイコンは仮のもの(`Tools/make-icon.mjs` が図形だけで生成: 濃い紺の角丸に、ピンクの中心と白い 3 人)。`studio/build/icon.ico`(256/48/32/16)と `icon.png`。本物のデザインができたら `studio/build/icon.ico` を差し替えるだけ(差し替えたら tests/studio-lib.test.mjs のアイコン一致テストは消すか直す)。
+- electron-builder の `win.signAndEditExecutable: false` → `win.signExecutable: false` に変更。前者は署名だけでなく exe へのアイコン・バージョン情報の書き込みも止めていたため。署名しないのは同じ。

@@ -108,6 +108,24 @@ test('installer config: NSIS, unsigned, update feed only https://dev.yein.jp/dow
   assert.match(main, /allowDowngrade = false/);
 });
 
+test('Studio icon: studio/build/icon.ico is a valid ICO (256/48/32/16 PNG) and matches Tools/make-icon.mjs', async () => {
+  const { buildIcon } = await import('../Tools/make-icon.mjs');
+  const { ico } = buildIcon();
+  const onDisk = fs.readFileSync(new URL('../studio/build/icon.ico', import.meta.url));
+  assert.deepEqual(onDisk, ico, 'regenerate with: node Tools/make-icon.mjs');
+  assert.equal(ico.readUInt16LE(2), 1, 'type = icon');
+  const n = ico.readUInt16LE(4);
+  assert.equal(n, 4);
+  const sizes = [];
+  for (let k = 0; k < n; k++) {
+    const e = 6 + 16 * k;
+    sizes.push(ico[e] || 256);
+    const off = ico.readUInt32LE(e + 12);
+    assert.deepEqual([...ico.subarray(off, off + 4)], [0x89, 0x50, 0x4e, 0x47], 'PNG inside');
+  }
+  assert.deepEqual(sizes, [256, 48, 32, 16]);
+});
+
 test('project paths cannot escape the project folder', () => {
   const dir = tmpdir();
   try {

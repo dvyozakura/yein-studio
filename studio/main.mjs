@@ -198,6 +198,8 @@ function createWindow() {
     minHeight: 600,
     title: 'yein Studio',
     backgroundColor: '#0f1020',
+    // dev runs: window icon from build/ (the installed app uses the .exe icon set by electron-builder)
+    ...(fs.existsSync(path.join(STUDIO_DIR, 'build', 'icon.png')) ? { icon: path.join(STUDIO_DIR, 'build', 'icon.png') } : {}),
     show: !process.env.YEIN_STUDIO_HIDDEN,
     webPreferences: {
       preload: path.join(STUDIO_DIR, 'preload.cjs'),
