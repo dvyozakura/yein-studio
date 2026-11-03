@@ -30,8 +30,8 @@ export function roomCsp(cfg) {
   return `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${ws}; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`;
 }
 
-// play-public/ に置く公開ファイル(本番 public/ のコピー + room.js)。ゲームの iframe(opaque origin)からも読むので CORS を許可する
-export const PUBLIC_FILES = new Set(['yein-sdk.js', 'game-base.css', 'room.js', 'app.js', 'style.css', 'icon.svg']);
+import { PUBLIC_FILES } from './public-files.mjs';
+export { PUBLIC_FILES };
 
 export function setup(ctx) {
   const { cfg } = ctx;

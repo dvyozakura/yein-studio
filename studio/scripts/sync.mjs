@@ -15,6 +15,7 @@ const items = [
   ['server/lib/zipwrite.mjs'],
   ['server/play/rooms.mjs'],
   ['server/play/standalone.mjs'],
+  ['server/play/public-files.mjs'],
   ['shared', true],
   ['play-public', true],
 ];

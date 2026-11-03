@@ -11,7 +11,7 @@ import { acceptUpgrade, rejectUpgrade, startHeartbeat } from '../lib/wsmini.js';
 import { createRoomManager, WS_LIMITS } from './rooms.mjs';
 import { createCommonApi } from '../../shared/common-api.mjs';
 
-import { PUBLIC_FILES } from './index.mjs';
+import { PUBLIC_FILES } from './public-files.mjs';
 
 /**
  * @param {{projectDir:string, playPublicDir:string, dictPath?:string, log?:Function}} opts
