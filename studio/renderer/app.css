@@ -18,6 +18,8 @@ select, input[type=text], input[type=email] { background: #11122a; color: var(--
 #toolbar .inline { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
 #account { color: var(--muted); font-size: 12px; }
 
+#update-bar { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: #1d3a2a; border-bottom: 1px solid var(--line); }
+#update-bar[hidden] { display: none; }
 #layout { flex: 1; display: grid; grid-template-columns: 220px minmax(0, 1fr) minmax(360px, 44%); min-height: 0; }
 #sidebar { border-right: 1px solid var(--line); background: var(--panel); overflow: auto; }
 .side-head { display: flex; align-items: center; justify-content: space-between; padding: 8px; border-bottom: 1px solid var(--line); font-weight: 700; gap: 6px; }

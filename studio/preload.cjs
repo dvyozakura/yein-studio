@@ -27,4 +27,8 @@ contextBridge.exposeInMainWorld('studio', {
   exportForAi: () => call('ai:export'),
   setSettings: (patch) => call('settings:set', patch),
   openExternal: (url) => call('shell:openExternal', url),
+  updateStatus: () => call('update:status'),
+  installUpdate: () => call('update:install'),
+  // Only the plain status object is passed on (never the IPC event).
+  onUpdateStatus: (cb) => { ipcRenderer.on('update:status', (_e, info) => cb({ state: String(info?.state || ''), version: String(info?.version || ''), percent: Number(info?.percent) || 0 })); },
 });

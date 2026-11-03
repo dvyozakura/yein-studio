@@ -14,6 +14,12 @@ if (process.env.YEIN_STUDIO_USERDATA) app.setPath('userData', process.env.YEIN_S
 if (!app.requestSingleInstanceLock() && !process.env.YEIN_STUDIO_USERDATA) app.quit();
 
 const UPDATE_URL = 'https://dev.yein.jp/download/update/';
+let updater = null; // electron-updater (packaged app only)
+let updateInfo = { state: 'none', version: '' };
+function sendUpdate(info) {
+  updateInfo = { ...updateInfo, ...info };
+  win?.webContents.send('update:status', updateInfo);
+}
 let win = null;
 let projectRoot = null;
 let previewServer = null;
@@ -171,6 +177,12 @@ handle('settings:set', (patch) => {
   saveSettings(settings);
   return { apiBase: apiBase() };
 });
+handle('update:status', () => updateInfo);
+handle('update:install', () => {
+  if (!updater || updateInfo.state !== 'ready') throw new Error('インストールできる更新はありません');
+  setImmediate(() => updater.quitAndInstall(false, true));
+  return true;
+});
 handle('shell:openExternal', (url) => {
   const u = new URL(String(url));
   if (u.protocol !== 'https:') throw new Error('https のリンクだけ開けます');
@@ -230,8 +242,14 @@ app.whenReady().then(async () => {
       autoUpdater.setFeedURL({ provider: 'generic', url: UPDATE_URL });
       autoUpdater.allowDowngrade = false;
       autoUpdater.allowPrerelease = false;
+      updater = autoUpdater;
+      autoUpdater.autoDownload = true;
+      autoUpdater.autoInstallOnAppQuit = true;
       autoUpdater.on('error', (err) => console.error('[updater]', err?.message || err));
-      autoUpdater.checkForUpdatesAndNotify();
+      autoUpdater.on('update-available', (i) => sendUpdate({ state: 'downloading', version: String(i?.version || '') }));
+      autoUpdater.on('download-progress', (p) => sendUpdate({ state: 'downloading', version: updateInfo.version, percent: Math.round(p?.percent || 0) }));
+      autoUpdater.on('update-downloaded', (i) => sendUpdate({ state: 'ready', version: String(i?.version || '') }));
+      autoUpdater.checkForUpdates().catch((err) => console.error('[updater]', err?.message || err));
     } catch (e) {
       console.error('[updater] unavailable', e?.message || e);
     }

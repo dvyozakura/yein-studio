@@ -2,4 +2,3 @@
 - `studio/` に中身の無いフォルダ `-Force` `cd` `studio` がある(セッション1 の mkdir の失敗の跡。git には入っていない)。`rmdir` が禁止なので人が消す。
 - 本番の `tools/smoke.js` を ID 分離後の形に直す(PORTAL_PATCH §7)。本番に入れるときに。
 - Studio のアプリアイコン(`studio/build/icon.ico`)。今は Electron の既定アイコン。
-- Studio: 自動アップデートの「更新があります」表示(今は electron-updater の OS 通知だけ)。

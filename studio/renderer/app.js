@@ -469,6 +469,23 @@
     if (e.key === 'Escape' && !$('#modal').hidden) closeModal();
   });
 
+  // ---------- auto update (packaged app; events come from electron-updater in main) ----------
+  function renderUpdate(u) {
+    state.update = u;
+    const bar = $('#update-bar');
+    if (!u || (u.state !== 'downloading' && u.state !== 'ready')) { bar.hidden = true; return; }
+    bar.hidden = false;
+    $('#update-text').textContent = u.state === 'ready'
+      ? `新しい版 ${u.version} の準備ができました。再起動すると更新されます(閉じたときにも更新されます)。`
+      : `新しい版 ${u.version} をダウンロードしています…${u.percent ? ` ${u.percent}%` : ''}`;
+    $('#btn-update').hidden = u.state !== 'ready';
+  }
+  S.onUpdateStatus(renderUpdate);
+  $('#btn-update').addEventListener('click', guardClick(async () => {
+    await saveIfDirty();
+    await unwrap(S.installUpdate());
+  }));
+
   // Exposed for tests: open a project / start things without native dialogs.
   state.api = { loadProject, openFile, saveCurrent, startPreview, runCheck, refreshTree, unwrap };
 
@@ -478,6 +495,7 @@
     try { dts = await unwrap(S.sdkTypes()); } catch {}
     await initEditor(dts);
     document.body.dataset.ready = '1';
+    S.updateStatus().then((r) => r && r.ok && renderUpdate(r.value)).catch(() => {});
     refreshAuth();
     if (state.info.project) {
       try { await loadProject({ ...state.info.project, tree: await unwrap(S.tree()) }); } catch (e) { toast(e.message); }
