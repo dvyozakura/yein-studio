@@ -1,7 +1,8 @@
 // Builds the dev + play servers. Used by server/main.mjs, tests and Tools/smoke.mjs.
 import http from 'node:http';
 import fs from 'node:fs';
-import { guard, parseUrl, sendJson } from './lib/http.mjs';
+import { guard, parseUrl, sendJson, clientIp } from './lib/http.mjs';
+import { createAccessLog } from './lib/accesslog.mjs';
 import { buildConfig } from './config.mjs';
 
 export const FORBIDDEN_PORTS = [8789, 3000, 3001, 1111];
@@ -38,7 +39,10 @@ export async function createApp(cfgIn = {}) {
   for (const m of mods) await m.setup(ctx);
 
   const notFound = (res) => sendJson(res, 404, { ok: false, error: 'not_found' });
+  const access = cfg.accessLog === false ? null : createAccessLog({ dir: cfg.logsDir, now: cfg.now || Date.now });
+  ctx.accessLog = access;
   const makeHandler = (routes, name) => guard(async (req, res) => {
+    if (access) access.track(name, req, res, clientIp(req));
     const u = parseUrl(req);
     if (!u) return sendJson(res, 400, { ok: false, error: 'bad_url' });
     if (u.pathname === '/health') return sendJson(res, 200, { ok: true, server: name });
