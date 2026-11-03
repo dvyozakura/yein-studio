@@ -21,7 +21,8 @@ select, input[type=text], input[type=email] { background: #11122a; color: var(--
 #layout { flex: 1; display: grid; grid-template-columns: 220px minmax(0, 1fr) minmax(360px, 44%); min-height: 0; }
 #sidebar { border-right: 1px solid var(--line); background: var(--panel); overflow: auto; }
 .side-head { display: flex; align-items: center; justify-content: space-between; padding: 8px; border-bottom: 1px solid var(--line); font-weight: 700; gap: 6px; }
-.side-head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-head #project-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.side-head .side-btns { display: flex; gap: 4px; flex: none; }
 #tree { list-style: none; margin: 0; padding: 4px 0; }
 #tree li { padding: 3px 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #tree li.dir { color: var(--muted); cursor: default; }

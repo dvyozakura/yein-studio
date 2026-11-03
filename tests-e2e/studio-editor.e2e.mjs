@@ -49,6 +49,17 @@ export default async function ({ pw, root, log }) {
     assert.match(fs.readFileSync(path.join(proj, 'index.html'), 'utf8'), /<p>hi<\/p>/);
     log('edited index.html, 保存 button -> written to disk');
 
+    // Delete a file (with confirmation).
+    await w.click('#tree li[data-path="js/main.js"]');
+    await w.waitForFunction(() => window.__studio.file === 'js/main.js');
+    await w.click('#btn-delfile');
+    await w.click('#df-go');
+    await w.waitForFunction(() => window.__studio.file === null && !document.querySelector('#tree li[data-path="js/main.js"]'));
+    assert.ok(!fs.existsSync(path.join(proj, 'js', 'main.js')), 'file deleted on disk');
+    assert.ok(fs.existsSync(path.join(proj, 'index.html')));
+    assert.equal(await w.locator('#btn-delfile').isDisabled(), true);
+    log('deleted js/main.js via 🗑 + confirm');
+
     // SDK types: `Yein.` completes connect, `yein.` completes the room API.
     const libs = await w.evaluate(() => {
       const m = window.__studio.editor.monaco;

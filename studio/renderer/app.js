@@ -187,6 +187,7 @@
     state.editor.setValue(text);
     setDirty(false);
     $('#current-file').textContent = rel;
+    $('#btn-delfile').disabled = false;
     renderTree();
   }
   async function saveCurrent() {
@@ -353,6 +354,24 @@
     ]);
   }
 
+  function deleteFileDialog() {
+    const rel = state.file;
+    if (!rel) return;
+    modal('ファイルを削除', `<p><code>${esc(rel)}</code> を削除します。元に戻せません。</p>`, [
+      { label: 'キャンセル' },
+      { label: '削除する', primary: true, id: 'df-go', onClick: async () => {
+        await unwrap(S.deleteFile(rel));
+        state.file = null;
+        setDirty(false);
+        state.editor.setValue('');
+        $('#current-file').textContent = 'ファイルを選んでください';
+        $('#btn-delfile').disabled = true;
+        await refreshTree();
+        toast(`削除しました: ${rel}`);
+      } },
+    ]);
+  }
+
   async function phoneDialog() {
     await saveIfDirty();
     if (!state.auth.loggedIn) return loginDialog(phoneDialog);
@@ -414,6 +433,7 @@
   $('#btn-open').addEventListener('click', guardClick(async () => { const p = await unwrap(S.openDialog()); if (p) await loadProject(p); }));
   $('#btn-save').addEventListener('click', guardClick(saveCurrent));
   $('#btn-newfile').addEventListener('click', guardClick(newFileDialog));
+  $('#btn-delfile').addEventListener('click', guardClick(deleteFileDialog));
   $('#btn-preview').addEventListener('click', guardClick(startPreview));
   $('#btn-phone').addEventListener('click', guardClick(phoneDialog));
   $('#btn-check').addEventListener('click', guardClick(runCheck));

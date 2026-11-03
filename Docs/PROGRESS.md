@@ -1,5 +1,11 @@
 # PROGRESS(先頭が最新)
 
+## 2026-11-04 セッション2 のあと(TASKS から 1 件)
+- Studio に「開いているファイルを削除」ボタン(🗑 + 確認ダイアログ)。editor e2e に削除を追加。
+- 直したバグ: プロジェクト名が長いと、サイドバー見出しの名前が + ボタンの上にかぶってクリックできなかった(CSS の `min-width: 0` 不足)。
+- テスト: lint 問題 0、`node Tools/test.mjs` 87/87、`node Tools/e2e.mjs --studio` 8/8。
+- `studio/dist` のインストーラーはこの変更の前のビルド。配る前に `node Tools/release.mjs` で作り直す(RELEASE.md)。
+
 ## 2026-11-04 夜間セッション2: yein Studio(項目 0〜9 完了)
 
 ### やったこと(項目1〜9)
