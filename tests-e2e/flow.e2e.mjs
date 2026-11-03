@@ -95,6 +95,12 @@ export default async function ({ pw, log }) {
     await ap.waitForURL(/\/me\.html$/);
     await ap.goto(devUrl + '/admin/');
     await ap.click('#subs tr');
+    // file viewer: index.html shown as plain text (not rendered)
+    await ap.click('#versions details summary');
+    await ap.click('#versions .view-file[data-path="index.html"]');
+    await ap.locator('#versions .file-view-text', { hasText: '/yein-sdk.js' }).waitFor();
+    assert.match(await ap.locator('#versions .file-view-text').textContent(), /<script/);
+    log('admin file viewer shows index.html as text');
     await ap.click('text=デバッグ部屋を作る');
     await ap.waitForSelector('#room:not([hidden])');
     const code = (await ap.textContent('#room-code')).trim();

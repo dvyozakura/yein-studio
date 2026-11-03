@@ -1,6 +1,7 @@
 (function () {
   const $ = (s) => document.querySelector(s);
   let current = null;
+  const TEXT_RE = /\.(html|js|css|json|svg|txt|md)$/i;
 
   document.querySelectorAll('[data-tab]').forEach((a) => a.addEventListener('click', (ev) => {
     ev.preventDefault();
@@ -56,8 +57,12 @@
         ${errs || warns ? `<ul class="list">${errs}${warns}</ul>` : '<p class="msg ok">問題なし</p>'}
         <h3>game.json</h3><pre>${Dev.esc(JSON.stringify(v.game, null, 2))}</pre>
         <details><summary>ファイル一覧 (${v.files.length})</summary>
-          <div class="table-wrap"><table><tbody>${v.files.map((f) => `<tr><td><code>${Dev.esc(f.path)}</code></td><td>${Dev.fmtSize(f.size)}</td></tr>`).join('')}</tbody></table></div>
+          <div class="table-wrap"><table><tbody>${v.files.map((f) => `<tr><td>${TEXT_RE.test(f.path) && !v.deleted
+            ? `<button type="button" class="link view-file" data-path="${Dev.esc(f.path)}"><code>${Dev.esc(f.path)}</code></button>`
+            : `<code>${Dev.esc(f.path)}</code>`}</td><td>${Dev.fmtSize(f.size)}</td></tr>`).join('')}</tbody></table></div>
+          <div class="file-view" hidden><h3 class="file-view-name"></h3><p class="muted file-view-note"></p><pre class="file-view-text"></pre></div>
         </details>`;
+      card.querySelectorAll('.view-file').forEach((b) => b.addEventListener('click', () => viewFile(card, v, b.dataset.path)));
       if (!v.deleted) {
         const room = document.createElement('button');
         room.textContent = 'デバッグ部屋を作る';
@@ -70,6 +75,16 @@
       }
       box.append(card);
     }
+  }
+
+  // Shown as plain text only (textContent): the submission's code never runs on dev.yein.jp.
+  async function viewFile(card, v, p) {
+    const r = await Dev.api('GET', `/api/admin/versions/${v.id}/file?path=${encodeURIComponent(p)}`);
+    const box = card.querySelector('.file-view');
+    box.hidden = false;
+    card.querySelector('.file-view-name').textContent = p;
+    card.querySelector('.file-view-note').textContent = r.ok ? `${Dev.fmtSize(r.size)}${r.truncated ? '(長いので先頭 512KB だけ表示)' : ''}` : Dev.msg(r);
+    card.querySelector('.file-view-text').textContent = r.ok ? r.text : '';
   }
 
   async function makeRoom(v) {

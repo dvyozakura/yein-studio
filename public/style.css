@@ -33,6 +33,8 @@ button, .btn {
 }
 button.secondary, .btn.secondary { background: #2d3058; color: var(--text); }
 button.danger { background: var(--ng); color: #200; }
+button.link { background: none; padding: 0; color: var(--accent, #8ab4ff); text-decoration: underline; text-align: left; }
+.file-view-text { max-height: 60vh; overflow: auto; word-break: break-all; }
 button:disabled { opacity: .5; cursor: not-allowed; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .muted { color: var(--muted); font-size: .9rem; }

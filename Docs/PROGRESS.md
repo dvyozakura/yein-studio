@@ -1,5 +1,12 @@
 # PROGRESS(先頭が最新)
 
+## 2026-11-04 TASKS から: 管理画面のファイルビューア
+- 管理画面の版の「ファイル一覧」で、テキストのファイル(html/js/css/json/svg/txt/md)を押すと中身がその場に表示される。
+- 安全のため: API `GET /api/admin/versions/:vid/file?path=` は**JSON でだけ返す**(投稿の HTML を dev.yein.jp の上で開かない。管理者の Cookie があるため)。
+  画面には `textContent` で入れるだけ。登録されたファイル一覧にあるパスだけ、画像などは 415、512KB を超える分は省略、削除済みの版は 404。
+- テスト: `tests/admin.test.mjs` に 1 件(非管理者 403、JSON + nosniff、パス逃げ・一覧外は 404、画像 415、削除済み 404)、`flow.e2e.mjs` で画面から表示。
+- 結果: lint 問題 0、test 88/88、smoke OK、check-ports OK、e2e 4/4。
+
 ## 2026-11-04 セッション2 のあと(TASKS から 1 件)
 - Studio に「開いているファイルを削除」ボタン(🗑 + 確認ダイアログ)。editor e2e に削除を追加。
 - 直したバグ: プロジェクト名が長いと、サイドバー見出しの名前が + ボタンの上にかぶってクリックできなかった(CSS の `min-width: 0` 不足)。

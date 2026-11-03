@@ -141,6 +141,33 @@ export function setup(ctx) {
     sendJson(res, 200, { ok: true, code: room.code, url, qrSvg: qrSvg(url) });
   });
 
+  // Text of one file of a version, as JSON only (never served raw on the dev origin: the admin's cookies live here).
+  // The path must be in the version's recorded file list; text formats only; 512KB max.
+  const VIEW_EXT = new Set(['html', 'js', 'css', 'json', 'svg', 'txt', 'md']);
+  const VIEW_MAX = 512 * 1024;
+  r.get('/api/admin/versions/:vid/file', async (req, res, u) => {
+    auth.requireAdmin(req);
+    const v = ctx.submissions.getVersion(u.params.vid);
+    if (!v || v.deleted_at) throw new HttpError(404, 'not_found');
+    const rel = u.query.get('path') || '';
+    const entry = JSON.parse(v.files_json).find((f) => f.path === rel);
+    if (!entry) throw new HttpError(404, 'not_found');
+    const ext = (rel.split('/').pop().split('.').pop() || '').toLowerCase();
+    if (!VIEW_EXT.has(ext)) throw new HttpError(415, 'not_text');
+    const file = safeJoin(v.dir, rel.split('/'));
+    if (!file || !isInside(file, v.dir)) throw new HttpError(400, 'bad_path');
+    let st;
+    try { st = fs.lstatSync(file); } catch { throw new HttpError(404, 'not_found'); }
+    if (!st.isFile()) throw new HttpError(404, 'not_found');
+    const fd = fs.openSync(file, 'r');
+    let buf;
+    try {
+      buf = Buffer.alloc(Math.min(st.size, VIEW_MAX));
+      fs.readSync(fd, buf, 0, buf.length, 0);
+    } finally { fs.closeSync(fd); }
+    sendJson(res, 200, { ok: true, path: rel, size: st.size, truncated: st.size > VIEW_MAX, text: buf.toString('utf8') });
+  });
+
   // 掲載: only when the admin presses the button (confirm:true). Never automatic.
   r.post('/api/admin/versions/:vid/publish', async (req, res, u) => {
     const admin = auth.requireAdmin(req);

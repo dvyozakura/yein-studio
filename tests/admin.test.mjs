@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestApp, loginAs, client, ADMIN } from './helpers.mjs';
-import { goodZip, upload } from './fixtures.mjs';
+import { goodZip, zipWith, upload, INDEX_HTML } from './fixtures.mjs';
 
 test('non-admins get 403 on every admin page and API', async () => {
   const t = await startTestApp();
@@ -12,7 +12,7 @@ test('non-admins get 403 on every admin page and API', async () => {
     const id = r.json.submission.id;
     const vid = r.json.submission.versionId;
     for (const c of [user, anon]) {
-      for (const p of ['/admin/', '/admin/admin.js', '/api/admin/submissions', `/api/admin/submissions/${id}`, '/api/admin/audit']) {
+      for (const p of ['/admin/', '/admin/admin.js', '/api/admin/submissions', `/api/admin/submissions/${id}`, '/api/admin/audit', `/api/admin/versions/${vid}/file?path=index.html`]) {
         const res = await c.get(p);
         assert.ok([401, 403].includes(res.status), `${p} -> ${res.status}`);
       }
@@ -72,5 +72,36 @@ test('admin rights follow ADMIN_EMAIL on every request', async () => {
     assert.equal((await admin.get('/api/admin/submissions')).status, 200);
     t.cfg.adminEmail = 'someone-else@example.com';
     assert.equal((await admin.get('/api/admin/submissions')).status, 403);
+  } finally { await t.close(); }
+});
+
+test('admin file viewer: text as JSON only, listed files only, no traversal, binaries refused', async () => {
+  const t = await startTestApp();
+  try {
+    const user = await loginAs(t, 'viewer@example.com');
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2]);
+    const r = await upload(user, zipWith([{ name: 'img/a.png', data: png }]));
+    const vid = r.json.submission.versionId;
+    const admin = await loginAs(t, ADMIN);
+    const get = (p) => admin.get(`/api/admin/versions/${vid}/file?path=${encodeURIComponent(p)}`);
+
+    const ok = await get('index.html');
+    assert.equal(ok.status, 200);
+    assert.match(ok.headers.get('content-type'), /^application\/json/, 'never served as HTML on the dev origin');
+    assert.equal(ok.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(ok.json.text, INDEX_HTML);
+    assert.equal(ok.json.truncated, false);
+    assert.equal((await get('js/main.js')).json.text, 'console.log("hello");'.repeat(10));
+
+    assert.equal((await get('img/a.png')).status, 415, 'binary files are not shown');
+    for (const bad of ['../../../data/yein-dev.sqlite', 'missing.js', '', 'js\\main.js', '/index.html', 'C:/Windows/win.ini']) {
+      assert.equal((await get(bad)).status, 404, `${bad} refused`);
+    }
+    assert.equal((await admin.get(`/api/admin/versions/99999/file?path=index.html`)).status, 404);
+
+    // Deleted versions are not viewable.
+    const del = await user.del(`/api/submissions/${r.json.submission.id}/versions/1`);
+    assert.equal(del.status, 200, del.text);
+    assert.equal((await get('index.html')).status, 404);
   } finally { await t.close(); }
 });
