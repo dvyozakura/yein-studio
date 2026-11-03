@@ -1,5 +1,13 @@
 # PROGRESS(先頭が最新)
 
+## 2026-11-04 TASKS から: 管理画面の「デバッグ部屋」タブ
+- 管理画面に「デバッグ部屋」タブ: play-dev にあるデバッグ部屋の一覧(部屋コード・ゲーム ID と版・接続中/参加人数・ロビー/プレイ中・作成日時)と「閉じる」ボタン(確認あり)。
+- 閉じると中の人に「管理者がデバッグ部屋を閉じました」と出る。操作ログに `close_room` が残る。
+- 作者の一時公開の部屋は一覧に出さず、閉じることもできない(404)。非管理者は 401/403。
+- API: `GET /api/admin/rooms`、`POST /api/admin/rooms/:code/close`。
+- テスト: `tests/admin.test.mjs` に 1 件、`flow.e2e.mjs` で画面から閉じてプレイヤー側の表示を確認。
+- 結果: lint 問題 0、test 89/89、smoke OK、check-ports OK、e2e 4/4、e2e --studio 8/8。
+
 ## 2026-11-04 TASKS から: 管理画面のファイルビューア
 - 管理画面の版の「ファイル一覧」で、テキストのファイル(html/js/css/json/svg/txt/md)を押すと中身がその場に表示される。
 - 安全のため: API `GET /api/admin/versions/:vid/file?path=` は**JSON でだけ返す**(投稿の HTML を dev.yein.jp の上で開かない。管理者の Cookie があるため)。

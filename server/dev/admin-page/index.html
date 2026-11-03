@@ -11,6 +11,7 @@
   <a class="logo" href="/">yein <span>dev</span> 管理</a>
   <nav>
     <a href="#" data-tab="subs">投稿</a>
+    <a href="#" data-tab="rooms">デバッグ部屋</a>
     <a href="#" data-tab="audit">操作ログ</a>
     <a href="/me.html">アカウント</a>
   </nav>
@@ -60,6 +61,17 @@
       </div>
       <div id="versions"></div>
     </div>
+  </section>
+
+  <section id="tab-rooms" hidden>
+    <h1>デバッグ部屋</h1>
+    <p class="muted">play-dev にある管理者のデバッグ部屋。誰もいない状態が 1 時間続くと自動で消えます。作者の一時公開はここには出ません。</p>
+    <div class="row"><button class="secondary" id="rooms-reload" type="button">再読み込み</button></div>
+    <div class="msg" id="rooms-msg"></div>
+    <div class="table-wrap card"><table>
+      <thead><tr><th>部屋</th><th>ゲーム</th><th>人数</th><th>状態</th><th>作成</th><th></th></tr></thead>
+      <tbody id="rooms"></tbody>
+    </table></div>
   </section>
 
   <section id="tab-audit" hidden>

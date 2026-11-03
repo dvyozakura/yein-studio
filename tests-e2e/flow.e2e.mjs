@@ -142,6 +142,18 @@ export default async function ({ pw, log }) {
     await gf.locator('#state').filter({ hasText: 'count=2' }).waitFor({ timeout: 10000 });
     assert.equal(await hp.evaluate(() => document.querySelectorAll('#players .chip').length), 2, 'no duplicate player after reload');
     log('guest reload reconnects as the same player and restores state');
+
+    // admin closes the debug room from the デバッグ部屋 tab -> players see it closed
+    await ap.click('[data-tab="rooms"]');
+    const row = ap.locator(`#rooms tr[data-code="${code}"]`);
+    await row.waitFor();
+    assert.match(await row.textContent(), /2 \/ 2/);
+    ap.once('dialog', (dlg) => dlg.accept());
+    await row.locator('.close-room').click();
+    await ap.locator('#rooms-msg', { hasText: '閉じました' }).waitFor();
+    await gp.locator('text=管理者がデバッグ部屋を閉じました').waitFor({ timeout: 10000 });
+    assert.equal(await ap.locator(`#rooms tr[data-code="${code}"]`).count(), 0);
+    log('admin closed the debug room; players were told');
   } finally {
     await browser.close();
     await t.close();

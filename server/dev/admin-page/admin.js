@@ -8,7 +8,9 @@
     const tab = a.dataset.tab;
     $('#tab-subs').hidden = tab !== 'subs';
     $('#tab-audit').hidden = tab !== 'audit';
+    $('#tab-rooms').hidden = tab !== 'rooms';
     if (tab === 'audit') loadAudit();
+    if (tab === 'rooms') loadRooms();
   }));
 
   async function loadList() {
@@ -129,6 +131,34 @@
       tb.append(tr);
     }
   }
+
+  async function loadRooms() {
+    const r = await Dev.api('GET', '/api/admin/rooms');
+    const tb = $('#rooms');
+    tb.innerHTML = '';
+    if (!r.ok) { Dev.show('#rooms-msg', Dev.msg(r), false); return; }
+    if (!r.rooms.length) tb.innerHTML = '<tr><td colspan="6" class="muted">デバッグ部屋はありません</td></tr>';
+    for (const x of r.rooms) {
+      const tr = document.createElement('tr');
+      tr.dataset.code = x.code;
+      tr.innerHTML = `<td><a href="${Dev.esc(x.url)}" target="_blank" rel="noopener"><strong>${Dev.esc(x.code)}</strong></a></td>
+        <td>${Dev.esc(x.name)}${x.gameId ? ` <span class="muted">${Dev.esc(x.gameId)} v${Dev.esc(x.version)}</span>` : ''}</td>
+        <td>${x.online} / ${x.players}</td><td>${x.phase === 'playing' ? 'プレイ中' : 'ロビー'}</td><td>${Dev.fmtDate(x.createdAt)}</td><td></td>`;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'danger close-room';
+      b.textContent = '閉じる';
+      b.addEventListener('click', async () => {
+        if (!confirm(`部屋 ${x.code} を閉じます。中にいる人(${x.online} 人)は部屋から出されます。よろしいですか?`)) return;
+        const c = await Dev.api('POST', `/api/admin/rooms/${encodeURIComponent(x.code)}/close`, {});
+        Dev.show('#rooms-msg', c.ok ? `部屋 ${x.code} を閉じました` : Dev.msg(c), c.ok);
+        loadRooms();
+      });
+      tr.lastElementChild.append(b);
+      tb.append(tr);
+    }
+  }
+  $('#rooms-reload').addEventListener('click', loadRooms);
 
   $('#filter').addEventListener('change', loadList);
   $('#reload').addEventListener('click', loadList);

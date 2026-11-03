@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestApp, loginAs, client, ADMIN } from './helpers.mjs';
 import { goodZip, zipWith, upload, INDEX_HTML } from './fixtures.mjs';
+import { joinRoom } from './wsclient.mjs';
 
 test('non-admins get 403 on every admin page and API', async () => {
   const t = await startTestApp();
@@ -103,5 +104,43 @@ test('admin file viewer: text as JSON only, listed files only, no traversal, bin
     const del = await user.del(`/api/submissions/${r.json.submission.id}/versions/1`);
     assert.equal(del.status, 200, del.text);
     assert.equal((await get('index.html')).status, 404);
+  } finally { await t.close(); }
+});
+
+test('admin debug-room list + close: players are told, it is logged; 一時公開 rooms untouchable', async () => {
+  const t = await startTestApp();
+  try {
+    const user = await loginAs(t, 'roomer@example.com');
+    const up = await upload(user, goodZip());
+    const admin = await loginAs(t, ADMIN);
+    const d = (await admin.post(`/api/admin/versions/${up.json.submission.versionId}/debug-room`)).json;
+    const preview = t.app.ctx.play.rooms.createRoom({ kind: 'preview', game: { name: 'p', url: '/' } });
+    const p1 = await joinRoom(t.play, d.code, { name: 'A' });
+
+    for (const c of [user, client(t.dev)]) {
+      assert.ok([401, 403].includes((await c.get('/api/admin/rooms')).status));
+      assert.ok([401, 403].includes((await c.post(`/api/admin/rooms/${d.code}/close`)).status));
+    }
+    assert.ok(t.app.ctx.play.rooms.getRoom(d.code), 'non-admin could not close it');
+
+    const list = await admin.get('/api/admin/rooms');
+    assert.equal(list.status, 200);
+    assert.deepEqual(list.json.rooms.map((x) => x.code), [d.code], 'only debug rooms are listed');
+    assert.equal(list.json.rooms[0].gameId, 'test-game');
+    assert.equal(list.json.rooms[0].version, 1);
+    assert.equal(list.json.rooms[0].online, 1);
+    assert.equal(list.json.rooms[0].url, `${t.play}/r/${d.code}`);
+
+    assert.equal((await admin.post(`/api/admin/rooms/${preview.code}/close`)).status, 404, 'previews are not closable here');
+    assert.equal((await admin.post('/api/admin/rooms/NOPE99/close')).status, 404);
+
+    const closed = p1.ws.next((m) => m.type === 'closed');
+    assert.equal((await admin.post(`/api/admin/rooms/${d.code.toLowerCase()}/close`)).status, 200);
+    assert.equal((await closed).reason, 'closed_by_admin');
+    assert.equal(t.app.ctx.play.rooms.getRoom(d.code), undefined);
+    assert.equal((await admin.get('/api/admin/rooms')).json.rooms.length, 0);
+    assert.ok(t.app.ctx.play.rooms.getRoom(preview.code), 'preview room still there');
+    const log = (await admin.get('/api/admin/audit')).json.log;
+    assert.ok(log.some((l) => l.action === 'close_room' && l.target === 'test-game v1'));
   } finally { await t.close(); }
 });

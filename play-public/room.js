@@ -95,7 +95,7 @@ function handleMessage(m) {
       break;
     case "closed":
       saveRoomToken(codeParam, slot, null);
-      message("部屋が閉じられました", m.reason === "expired" ? "一時公開の期限(24 時間)が過ぎました。" : "");
+      message("部屋が閉じられました", m.reason === "expired" ? "一時公開の期限(24 時間)が過ぎました。" : m.reason === "closed_by_admin" ? "管理者がデバッグ部屋を閉じました。" : "");
       break;
     case "error":
       if (m.error === "no_room") { saveRoomToken(codeParam, slot, null); message("部屋が見つかりません", "部屋コードを確かめてください。部屋は誰もいない状態が続くと消えます。"); }

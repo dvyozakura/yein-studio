@@ -141,6 +141,33 @@ export function setup(ctx) {
     sendJson(res, 200, { ok: true, code: room.code, url, qrSvg: qrSvg(url) });
   });
 
+  // Debug rooms on play-dev (admin-made only; authors' 一時公開 rooms are not listed or closable here).
+  const roomView = (room) => {
+    const v = room.meta?.versionId ? ctx.submissions.getVersion(room.meta.versionId) : null;
+    const s = v ? db.get('SELECT game_id FROM submissions WHERE id = ?', v.submission_id) : null;
+    const players = [...room.players.values()];
+    return {
+      code: room.code, url: ctx.play.roomUrl(room.code), name: room.game.name,
+      gameId: s ? s.game_id : null, version: v ? v.version : null, submissionId: v ? v.submission_id : null,
+      phase: room.phase, players: players.length, online: players.filter((p) => p.sockets && p.sockets.size > 0).length,
+      createdAt: room.createdAt, lastSeen: room.lastSeen,
+    };
+  };
+  r.get('/api/admin/rooms', async (req, res) => {
+    auth.requireAdmin(req);
+    const list = [...ctx.play.rooms.rooms.values()].filter((x) => x.kind === 'debug').sort((a, b) => b.createdAt - a.createdAt).map(roomView);
+    sendJson(res, 200, { ok: true, rooms: list });
+  });
+  r.post('/api/admin/rooms/:code/close', async (req, res, u) => {
+    const admin = auth.requireAdmin(req);
+    const room = ctx.play.rooms.getRoom(u.params.code);
+    if (!room || room.kind !== 'debug') throw new HttpError(404, 'not_found');
+    const view = roomView(room);
+    ctx.play.rooms.deleteRoom(room.code, 'closed_by_admin');
+    ctx.audit(admin, 'close_room', view.gameId ? `${view.gameId} v${view.version}` : room.code, { roomCode: room.code, players: view.players });
+    sendJson(res, 200, { ok: true });
+  });
+
   // Text of one file of a version, as JSON only (never served raw on the dev origin: the admin's cookies live here).
   // The path must be in the version's recorded file list; text formats only; 512KB max.
   const VIEW_EXT = new Set(['html', 'js', 'css', 'json', 'svg', 'txt', 'md']);
