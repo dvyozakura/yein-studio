@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { TEMPLATES, createFromTemplate, resolveIn, listTree, writeText, createFile } from '../studio/lib/project.mjs';
+import { TEMPLATES, createFromTemplate, resolveIn, listTree, writeText, createFile, renameFile } from '../studio/lib/project.mjs';
 import { runCheck, buildZip } from '../studio/lib/check.mjs';
 import { buildAiText } from '../studio/lib/aiexport.mjs';
 import { checkBase } from '../studio/lib/api.mjs';
@@ -119,6 +119,14 @@ test('project paths cannot escape the project folder', () => {
     createFile(dir, 'b.css');
     assert.throws(() => createFile(dir, 'b.css'), /同じ名前/);
     assert.deepEqual(listTree(dir).map((e) => e.path), ['js', 'js/new.js', 'b.css']);
+    renameFile(dir, 'js/new.js', 'src/moved.js');
+    assert.equal(fs.readFileSync(path.join(dir, 'src', 'moved.js'), 'utf8'), 'let a = 1;');
+    assert.throws(() => renameFile(dir, 'src/moved.js', 'b.css'), /同じ名前/);
+    for (const bad of ['../out.js', 'C:/x.js', 'a/../../x.js']) assert.throws(() => renameFile(dir, 'src/moved.js', bad), /bad path/, bad);
+    assert.throws(() => renameFile(dir, '../outside.js', 'x.js'), /bad path/);
+    assert.throws(() => renameFile(dir, 'src', 'src2'), /ファイルだけ/);
+    renameFile(dir, 'b.css', 'B.css'); // case-only rename is allowed
+    assert.ok(listTree(dir).some((e) => e.path === 'B.css'));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

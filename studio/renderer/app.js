@@ -188,6 +188,7 @@
     setDirty(false);
     $('#current-file').textContent = rel;
     $('#btn-delfile').disabled = false;
+    $('#btn-renfile').disabled = false;
     renderTree();
   }
   async function saveCurrent() {
@@ -366,8 +367,27 @@
         state.editor.setValue('');
         $('#current-file').textContent = 'ファイルを選んでください';
         $('#btn-delfile').disabled = true;
+        $('#btn-renfile').disabled = true;
         await refreshTree();
         toast(`削除しました: ${rel}`);
+      } },
+    ]);
+  }
+
+  function renameFileDialog() {
+    const from = state.file;
+    if (!from) return;
+    const body = modal('名前を変える', `<label for="rf-path">新しい名前(フォルダは / で区切る。例: js/game.js)</label><input id="rf-path" type="text" value="${esc(from)}">`, [
+      { label: 'キャンセル' },
+      { label: '変える', primary: true, id: 'rf-go', onClick: async () => {
+        const to = body.querySelector('#rf-path').value.trim();
+        if (!to || to === from) return true;
+        await saveIfDirty();
+        await unwrap(S.renameFile(from, to));
+        state.file = null; // the old path no longer exists; open the new one without saving
+        await refreshTree();
+        await openFile(to);
+        toast(`名前を変えました: ${from} → ${to}`);
       } },
     ]);
   }
@@ -434,6 +454,7 @@
   $('#btn-save').addEventListener('click', guardClick(saveCurrent));
   $('#btn-newfile').addEventListener('click', guardClick(newFileDialog));
   $('#btn-delfile').addEventListener('click', guardClick(deleteFileDialog));
+  $('#btn-renfile').addEventListener('click', guardClick(renameFileDialog));
   $('#btn-preview').addEventListener('click', guardClick(startPreview));
   $('#btn-phone').addEventListener('click', guardClick(phoneDialog));
   $('#btn-check').addEventListener('click', guardClick(runCheck));

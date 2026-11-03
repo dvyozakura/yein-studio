@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { STUDIO_DIR, PLAY_PUBLIC_DIR, sharedPath, importShared } from './lib/paths.mjs';
-import { TEMPLATES, listTree, readText, writeText, createFile, deleteFile, createFromTemplate } from './lib/project.mjs';
+import { TEMPLATES, listTree, readText, writeText, createFile, deleteFile, renameFile, createFromTemplate } from './lib/project.mjs';
 import { runCheck, buildZip } from './lib/check.mjs';
 import { buildAiText } from './lib/aiexport.mjs';
 import { createApi, DEFAULT_API, checkBase } from './lib/api.mjs';
@@ -112,6 +112,7 @@ handle('file:read', (rel) => readText(requireProject(), String(rel)));
 handle('file:write', (rel, content) => writeText(requireProject(), String(rel), String(content)));
 handle('file:create', (rel, content) => createFile(requireProject(), String(rel), typeof content === 'string' ? content : ''));
 handle('file:delete', (rel) => deleteFile(requireProject(), String(rel)));
+handle('file:rename', (from, to) => renameFile(requireProject(), String(from), String(to)));
 
 handle('preview:start', async (n) => {
   const count = Math.max(2, Math.min(8, Number(n) || 4));

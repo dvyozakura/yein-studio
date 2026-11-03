@@ -88,6 +88,18 @@ export function deleteFile(root, rel) {
   return true;
 }
 
+/** Rename / move a file inside the project. Both paths are checked; the destination must not exist. */
+export function renameFile(root, from, to) {
+  const src = resolveIn(root, from);
+  const dest = resolveIn(root, to);
+  const st = fs.lstatSync(src);
+  if (!st.isFile()) throw new Error('ファイルだけ名前を変えられます');
+  if (src.toLowerCase() !== dest.toLowerCase() && fs.existsSync(dest)) throw new Error('同じ名前のファイルがあります');
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.renameSync(src, dest);
+  return true;
+}
+
 /** Copy a template into `dest` (must be empty or not exist). Sets game.json name/id. */
 export function createFromTemplate(templateId, dest, { name, id } = {}) {
   if (!TEMPLATES.some((t) => t.id === templateId)) throw new Error('unknown template');

@@ -1,5 +1,12 @@
 # PROGRESS(先頭が最新)
 
+## 2026-11-04 TASKS から: Studio のファイル名変更
+- サイドバーの ✎ ボタンで、開いているファイルの名前を変える / 別フォルダへ移す(例: `js/main.js` → `lib/game.js`)。未保存の変更は先に保存して引き継ぐ。
+- 同じ名前のファイルがあれば止める(大文字小文字だけの変更は可)。プロジェクトの外へのパスは拒否。
+- テスト: `tests/studio-lib.test.mjs`(移動・衝突・パス逃げ・フォルダ不可・大文字小文字)、`studio-editor.e2e.mjs`(画面から名前変更 → 中身が残る、衝突でエラー表示)。
+- 結果: lint 問題 0、test 93/93、smoke OK、check-ports OK、e2e 5/5、e2e --studio 8/8。
+- `studio/dist` のインストーラーは古いビルドのまま(配る前に `node Tools/release.mjs`)。
+
 ## 2026-11-04 TASKS から: アクセスログ
 - dev / play-dev の全 HTTP リクエストを `Logs/access-YYYY-MM-DD.log` に 1 行ずつ(JSON)。日ごとに分かれ、14 日より古いファイルは自動で消える。1 日 50MB まで。
 - 秘密は残らない: クエリ文字列なし、トークンのような長い区間は `:tok`、Cookie・ヘッダ・User-Agent なし、IP は末尾を 0 に(DECISIONS)。

@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('studio', {
   writeFile: (rel, content) => call('file:write', rel, content),
   createFile: (rel, content) => call('file:create', rel, content),
   deleteFile: (rel) => call('file:delete', rel),
+  renameFile: (from, to) => call('file:rename', from, to),
   startPreview: (n) => call('preview:start', n),
   check: () => call('check:run'),
   authStatus: () => call('auth:status'),

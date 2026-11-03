@@ -49,16 +49,34 @@ export default async function ({ pw, root, log }) {
     assert.match(fs.readFileSync(path.join(proj, 'index.html'), 'utf8'), /<p>hi<\/p>/);
     log('edited index.html, 保存 button -> written to disk');
 
-    // Delete a file (with confirmation).
+    // Rename (move) a file; unsaved edits are saved first and kept.
     await w.click('#tree li[data-path="js/main.js"]');
     await w.waitForFunction(() => window.__studio.file === 'js/main.js');
+    await w.evaluate(() => { const ed = window.__studio.editor.instance; ed.setValue(ed.getValue() + '\n// renamed'); });
+    await w.click('#btn-renfile');
+    await w.fill('#rf-path', 'lib/game.js');
+    await w.click('#rf-go');
+    await w.waitForFunction(() => window.__studio.file === 'lib/game.js' && document.querySelector('#tree li[data-path="lib/game.js"]'), null, { timeout: 10_000 });
+    assert.ok(!fs.existsSync(path.join(proj, 'js', 'main.js')), 'old path gone');
+    assert.equal(fs.readFileSync(path.join(proj, 'lib', 'game.js'), 'utf8'), 'const x = 42;\n// renamed');
+    assert.equal(await w.locator('#current-file').textContent(), 'lib/game.js');
+    // renaming onto an existing file is refused
+    await w.click('#btn-renfile');
+    await w.fill('#rf-path', 'index.html');
+    await w.click('#rf-go');
+    await w.locator('#toast', { hasText: '同じ名前' }).waitFor();
+    await w.keyboard.press('Escape');
+    assert.ok(fs.existsSync(path.join(proj, 'lib', 'game.js')));
+    log('renamed js/main.js -> lib/game.js (edits kept); clash refused');
+
+    // Delete a file (with confirmation).
     await w.click('#btn-delfile');
     await w.click('#df-go');
-    await w.waitForFunction(() => window.__studio.file === null && !document.querySelector('#tree li[data-path="js/main.js"]'));
-    assert.ok(!fs.existsSync(path.join(proj, 'js', 'main.js')), 'file deleted on disk');
+    await w.waitForFunction(() => window.__studio.file === null && !document.querySelector('#tree li[data-path="lib/game.js"]'));
+    assert.ok(!fs.existsSync(path.join(proj, 'lib', 'game.js')), 'file deleted on disk');
     assert.ok(fs.existsSync(path.join(proj, 'index.html')));
     assert.equal(await w.locator('#btn-delfile').isDisabled(), true);
-    log('deleted js/main.js via 🗑 + confirm');
+    log('deleted lib/game.js via 🗑 + confirm');
 
     // SDK types: `Yein.` completes connect, `yein.` completes the room API.
     const libs = await w.evaluate(() => {
