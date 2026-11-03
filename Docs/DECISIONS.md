@@ -82,3 +82,5 @@
 ## 夜間セッション2(Studio)
 - Studio 内蔵サーバーのゲーム配信 CSP は `frame-ancestors http://127.0.0.1:<port> file:`。frame-ancestors は祖先すべて(部屋ページ + Studio の file:// 画面)と照合されるため、`file:` が無いとゲームが読み込まれない(e2e で確認)。play-dev の CSP は変えていない。トークン付き URL と 127.0.0.1 限定は維持。
 - Studio の e2e はウィンドウを表示しない(`YEIN_STUDIO_HIDDEN=1`)。この状態だと別オリジンの iframe(部屋ページ)にマウス入力が届かないため、入れ子の iframe のボタンは DOM の `click()` で押す。
+- 掲載の取り消し: 「この版に戻す」は `backups/<id>-<日時>` を掲載と同じ手順(再チェック → staging → 今の版を backups へ退避 → 置き換え)で戻す。戻した backup は消さずに残す。「yein から外す」は games フォルダの `<id>` を backups へ移すだけ(投稿の状態は自動では変えない)。
+- 戻すときも掲載と同じ再チェックをかける。そのため `server.mjs` 入りの本番ゲーム(夜桜など、投稿ではなく本番に直接置いたもの)の backup は画面からは戻せない(手で戻す)。投稿ゲームの規則を本番フォルダに書き込む全経路で守るため。

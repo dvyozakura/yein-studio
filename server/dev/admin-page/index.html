@@ -60,6 +60,16 @@
         <div class="qr" id="room-qr"></div>
       </div>
       <div id="versions"></div>
+      <div id="undo" class="card" hidden>
+        <h2>掲載の取り消し</h2>
+        <p class="muted" id="undo-state"></p>
+        <div class="row"><button type="button" class="danger" id="unpublish" hidden>yein から外す(backups に退避)</button></div>
+        <div class="msg" id="undo-msg"></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>退避した日時</th><th>名前</th><th></th></tr></thead>
+          <tbody id="backups"></tbody>
+        </table></div>
+      </div>
     </div>
   </section>
 

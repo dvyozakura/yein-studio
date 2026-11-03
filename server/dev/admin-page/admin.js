@@ -77,7 +77,45 @@
       }
       box.append(card);
     }
+    loadBackups(current.gameId);
   }
+
+  // 掲載の取り消し: restore a copy from backups/ or take the game out of the games folder.
+  async function loadBackups(gameId) {
+    const r = await Dev.api('GET', `/api/admin/games/${encodeURIComponent(gameId)}/backups`);
+    const box = $('#undo');
+    if (!r.ok || !r.enabled) { box.hidden = true; return; }
+    box.hidden = !(r.published || r.backups.length);
+    $('#undo-state').textContent = r.published ? `${gameId} は今 yein の games フォルダにあります。` : `${gameId} は今 yein の games フォルダにありません。`;
+    $('#unpublish').hidden = !r.published;
+    const tb = $('#backups');
+    tb.innerHTML = r.backups.length ? '' : '<tr><td colspan="3" class="muted">退避した版はありません</td></tr>';
+    for (const b of r.backups) {
+      const tr = document.createElement('tr');
+      tr.dataset.backup = b.name;
+      tr.innerHTML = `<td>${Dev.esc(b.at)}</td><td>${Dev.esc(b.gameName)} <code>${Dev.esc(b.name)}</code></td><td></td>`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'secondary restore';
+      btn.textContent = 'この版に戻す';
+      btn.addEventListener('click', async () => {
+        if (!confirm(`${gameId} を ${b.at} に退避した版に戻します。\n今の版は backups に退避します。\nよろしいですか?`)) return;
+        const x = await Dev.api('POST', `/api/admin/games/${encodeURIComponent(gameId)}/restore`, { confirm: true, backup: b.name });
+        if (x.ok) Dev.show('#undo-msg', `戻しました${x.backup ? `(今までの版は ${x.backup} に退避)` : ''}`, true);
+        else Dev.show('#undo-msg', Dev.msg(x) + ((x.reasons || []).length ? ': ' + x.reasons.map((e) => e.message).join(' / ') : ''), false);
+        loadBackups(gameId);
+      });
+      tr.lastElementChild.append(btn);
+      tb.append(tr);
+    }
+  }
+  $('#unpublish').addEventListener('click', async () => {
+    const gameId = current.gameId;
+    if (!confirm(`${gameId} を yein の games フォルダから外します(backups に退避します)。\nよろしいですか?`)) return;
+    const x = await Dev.api('POST', `/api/admin/games/${encodeURIComponent(gameId)}/unpublish`, { confirm: true });
+    Dev.show('#undo-msg', x.ok ? `外しました(${x.backup} に退避)。必要なら状態も変えてください` : Dev.msg(x), x.ok);
+    loadBackups(gameId);
+  });
 
   // Shown as plain text only (textContent): the submission's code never runs on dev.yein.jp.
   async function viewFile(card, v, p) {
@@ -105,8 +143,8 @@
     if (!ok) return;
     const r = await Dev.api('POST', `/api/admin/versions/${v.id}/publish`, { confirm: true });
     if (r.ok) {
+      await openDetail(current.id); // (clears #d-msg, so show the result after)
       Dev.show('#d-msg', `掲載しました: ${r.target}${r.backup ? `(旧版を ${r.backup} に退避)` : ''}`, true);
-      openDetail(current.id);
       loadList();
     } else {
       Dev.show('#d-msg', `掲載できませんでした: ${Dev.msg(r)} ${(r.reasons || []).map((e) => e.message + (e.path ? `(${e.path})` : '')).join(' / ')}`, false);

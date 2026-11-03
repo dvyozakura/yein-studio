@@ -219,6 +219,68 @@ export function setup(ctx) {
     sendJson(res, 200, { ok: true, ...result });
   });
 
+  // 掲載の取り消し: restore an earlier copy from backups/, or take the game out of YEIN_GAMES_DIR (moved to backups/).
+  // Button + confirm only, like 掲載. A restore is re-checked like a publish.
+  const gameIdParam = (u) => {
+    const id = String(u.params.id || '');
+    if (!GAME_ID_RE.test(id)) throw new HttpError(400, 'bad_game_id');
+    return id;
+  };
+  const backupsOf = (id) => {
+    const re = new RegExp(`^${id}-(\\d{8})-(\\d{6})(?:-\\d+)?$`);
+    let names = [];
+    try { names = fs.readdirSync(ctx.cfg.backupsDir, { withFileTypes: true }).filter((e) => e.isDirectory() && re.test(e.name)).map((e) => e.name); } catch {}
+    return names.map((name) => {
+      const [, d, t] = name.match(re);
+      const files = (() => { try { return fs.readdirSync(path.join(ctx.cfg.backupsDir, name)).length; } catch { return 0; } })();
+      let game = null;
+      try { game = JSON.parse(fs.readFileSync(path.join(ctx.cfg.backupsDir, name, 'game.json'), 'utf8')); } catch {}
+      return { name, at: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)} ${t.slice(0, 2)}:${t.slice(2, 4)}:${t.slice(4)}`, entries: files, gameName: game && typeof game.name === 'string' ? game.name : '' };
+    }).sort((a, b) => (a.name < b.name ? 1 : -1));
+  };
+  r.get('/api/admin/games/:id/backups', async (req, res, u) => {
+    auth.requireAdmin(req);
+    const id = gameIdParam(u);
+    const published = !!ctx.cfg.gamesDir && fs.existsSync(path.join(ctx.cfg.gamesDir, id));
+    sendJson(res, 200, { ok: true, gameId: id, enabled: !!ctx.cfg.gamesDir, published, backups: backupsOf(id) });
+  });
+  r.post('/api/admin/games/:id/restore', async (req, res, u) => {
+    const admin = auth.requireAdmin(req);
+    const body = await readJson(req);
+    if (body.confirm !== true) throw new HttpError(400, 'confirm_required');
+    if (!ctx.cfg.gamesDir) throw new HttpError(503, 'publish_disabled');
+    const id = gameIdParam(u);
+    const name = String(body.backup || '');
+    if (!backupsOf(id).some((b) => b.name === name)) throw new HttpError(404, 'not_found');
+    const src = path.join(ctx.cfg.backupsDir, name);
+    if (!isInside(src, ctx.cfg.backupsDir)) throw new HttpError(400, 'bad_path');
+    const check = checkDirectory(src);
+    if (!check.ok) {
+      ctx.audit(admin, 'restore_blocked', id, { backup: name, reasons: check.errors.map((e) => `${e.code}:${e.path || ''}`) });
+      throw new HttpError(400, 'recheck_failed', { reasons: check.errors });
+    }
+    const result = publishDir(src, id, ctx.cfg, now());
+    ctx.audit(admin, 'restore', id, { from: name, target: result.target, backup: result.backup });
+    sendJson(res, 200, { ok: true, ...result });
+  });
+  r.post('/api/admin/games/:id/unpublish', async (req, res, u) => {
+    const admin = auth.requireAdmin(req);
+    const body = await readJson(req);
+    if (body.confirm !== true) throw new HttpError(400, 'confirm_required');
+    if (!ctx.cfg.gamesDir) throw new HttpError(503, 'publish_disabled');
+    const id = gameIdParam(u);
+    const gamesDir = path.resolve(ctx.cfg.gamesDir);
+    const target = path.join(gamesDir, id);
+    if (!isInside(target, gamesDir) || !fs.existsSync(target)) throw new HttpError(404, 'not_found');
+    fs.mkdirSync(ctx.cfg.backupsDir, { recursive: true });
+    let bname = `${id}-${stamp(now())}`;
+    for (let i = 2; fs.existsSync(path.join(ctx.cfg.backupsDir, bname)); i++) bname = `${id}-${stamp(now())}-${i}`;
+    const backup = path.join(ctx.cfg.backupsDir, bname);
+    moveDir(target, backup);
+    ctx.audit(admin, 'unpublish', id, { backup });
+    sendJson(res, 200, { ok: true, backup });
+  });
+
   r.get('/api/admin/audit', async (req, res, u) => {
     auth.requireAdmin(req);
     const limit = Math.min(1000, Math.max(1, Number(u.query.get('limit')) || 200));
