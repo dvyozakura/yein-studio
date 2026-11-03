@@ -177,6 +177,7 @@
   async function refreshTree() {
     state.tree = await unwrap(S.tree());
     renderTree();
+    unblockSubmit();
   }
   async function openFile(rel) {
     if (state.dirty) await saveCurrent();
@@ -192,6 +193,7 @@
     if (!state.file) return;
     await unwrap(S.writeFile(state.file, state.editor.getValue()));
     setDirty(false);
+    unblockSubmit();
     toast(`保存しました: ${state.file}`);
   }
   async function saveIfDirty() { if (state.dirty) await saveCurrent(); }
@@ -269,6 +271,15 @@
     for (const it of c.errors) add('error', 'エラー', it);
     for (const it of c.warnings) add(c.blocking.some((b) => b.code === it.code && b.path === it.path) ? 'block' : 'warn', c.blocking.some((b) => b.code === it.code && b.path === it.path) ? '要修正' : '注意', it);
     $('#btn-submit').dataset.blocked = c.canSubmit ? '' : '1';
+    $('#btn-submit').disabled = !c.canSubmit;
+    $('#btn-submit').title = c.canSubmit ? '' : '提出前チェックの問題を直してください';
+  }
+  /** After an edit the last check is stale: allow 提出 again (the submit dialog re-runs the check). */
+  function unblockSubmit() {
+    if (!state.project) return;
+    $('#btn-submit').disabled = false;
+    $('#btn-submit').dataset.blocked = '';
+    $('#btn-submit').title = '';
   }
   async function runCheck() {
     await saveIfDirty();
