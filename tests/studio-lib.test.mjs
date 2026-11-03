@@ -89,6 +89,15 @@ test('AI export contains SKILL.md and every text file (200KB cap)', () => {
   } finally { fs.rmSync(path.dirname(dir), { recursive: true, force: true }); }
 });
 
+test('shared/SKILL.md is the production skills/yein-game/SKILL.md (+ dev section)', (t) => {
+  const prod = 'C:\\Users\\izumi shota\\Documents\\yein\\skills\\yein-game\\SKILL.md';
+  if (!fs.existsSync(prod)) { t.skip('production yein not found'); return; }
+  const norm = (s) => s.replace(/\r\n/g, '\n').trim();
+  // ignore our one-line provenance comment
+  const ours = norm(fs.readFileSync(new URL('../shared/SKILL.md', import.meta.url), 'utf8').replace(/^<!-- 本番 .*-->\r?\n/m, ''));
+  assert.ok(ours.startsWith(norm(fs.readFileSync(prod, 'utf8'))), 'starts with the production SKILL.md verbatim');
+});
+
 test('project paths cannot escape the project folder', () => {
   const dir = tmpdir();
   try {
