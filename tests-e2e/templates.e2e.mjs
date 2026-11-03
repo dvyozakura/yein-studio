@@ -26,10 +26,18 @@ export default async function ({ pw, root, log }) {
         await host.waitForSelector('#lobby:not([hidden])');
         await guest.goto(room.roomUrl(1, 'ゲスト'));
         await guest.waitForSelector('#lobby:not([hidden])');
-        await host.waitForFunction(() => document.querySelectorAll('#players li').length === 2);
+        let n = 2;
+        if (id === 'word-wolf') { // 3 players minimum (the room enforces minPlayers like production)
+          const third = await ctx.newPage();
+          third.on('pageerror', (e) => errors.push(String(e)));
+          await third.goto(room.roomUrl(2, 'ゲスト2'));
+          await third.waitForSelector('#lobby:not([hidden])');
+          n = 3;
+        }
+        await host.waitForFunction((k) => document.querySelectorAll('#players .chip').length === k, n);
         await host.click('#start');
-        const hf = host.frameLocator('#game iframe');
-        const gf = guest.frameLocator('#game iframe');
+        const hf = host.frameLocator('#frame');
+        const gf = guest.frameLocator('#frame');
         if (id === 'tap-battle') {
           await hf.locator('#start').click();
           await gf.locator('#play:not([hidden])').waitFor();

@@ -1,5 +1,42 @@
 # PROGRESS(先頭が最新)
 
+## 2026-11-04 夜間セッション2 項目0: セッション1の検証と本番との突き合わせ(完了)
+
+### セッション1 検証結果
+今回は初めてコマンドが実行できた(overnight.ps1 の修正で解決)。セッション1のコードは実行してみると **84 件中 81 件がそのまま通った**。
+残り 3 件は部屋の置き換え作業で入ったバグ(大きい state を 2 回 JSON 化していた)で、直した。
+
+| コマンド | 結果 |
+|---|---|
+| `node Tools/lint.mjs` | 81 ファイル、問題 0 |
+| `node Tools/test.mjs` | **84 / 84 pass**(skip 0。夜桜の本物の辞書 `dictionary.sqlite` があったので、実辞書テストも通った) |
+| `node Tools/smoke.mjs` | 全ステップ OK(登録→リンクログイン→投稿→管理者コードログイン→デバッグ部屋→WS で 2 人→開始→state/action 中継→CSP 付き配信) |
+| `node Tools/check-ports.mjs` | OK(8789 と 1111 は別のプロセスが使用中。このリポジトリではない) |
+| `node Tools/e2e.mjs` | **4 / 4 pass**(flow / health / **prod-games(新規)** / templates。Chromium ヘッドレス) |
+
+### 本番のコピーに置き換えた範囲(本番フォルダは読むだけ)
+- `server/lib/wsmini.js` ← 本番 `lib/wsmini.js`(+ maxPayload で 1009、断片の合計上限、acceptUpgrade、startHeartbeat)
+- `server/play/rooms.mjs` ← 本番 `server.js` の rooms / handle / joinRoom / publicRoom / LIMITS。**WS のプロトコルは本番と同じ**
+  (`create/join/leave/profile/kick/setHost/pickGame/start/end/game{state,patch,action,event,to,sync}`)。
+  重ねた変更: create 拒否、公開 ID + 秘密 token、部屋 1 つ = ゲーム 1 つ、上限(60 msg/秒・state 256KB・300KB・200 部屋・16 人)、部屋 KV、seed を room に載せる
+- `play-public/yein-sdk.js` ← 本番 `public/yein-sdk.js`(`yein.me` はオブジェクト、`Yein.connect()`、`?mock=`、storage の代わり)+ `e.source` 確認 + `yein.api.*`
+- `play-public/room.html` + `room.js` ← 本番 `public/room.html`(CSP のため script を room.js に分離。ゲーム一覧の代わりに部屋のゲーム 1 つ、名前入力欄、QR は自前 `/qr/<コード>`)
+- `play-public/app.js`・`style.css`・`icon.svg`・`game-base.css` ← 本番 `public/` のコピー(app.js は token 保存に変更、他は無変更)
+- `shared/common-api.mjs` の辞書 ← 本番 `games/yozakura/server.mjs` と同じテーブル(`words` / `prompts` / `metadata`)。`dict/has` `dict/question` `dict/check` `dict/info`
+- `shared/SKILL.md` ← 本番 `skills/yein-game/SKILL.md` のそのままのコピー + 末尾に「8. dev.yein.jp の制限」
+- `shared/yein-sdk.d.ts` を本番の SDK の形に合わせて書き直し
+- Studio のテンプレ 3 種: 本番の game-base.css(`.screen.on` で表示)で見えるように `show()` を直した
+- `Docs/PORTAL_PATCH.md` を本番コードに対する実際の差分に書き直し(`Docs/patches/*.diff` は `git diff --no-index 本番 yein-dev` の出力)
+
+### 本番と同じ形のゲームがそのまま動くことの確認
+- `tests-e2e/prod-games.e2e.mjs`: 本番の `tap-battle` / `number-pick` / `word-wolf` を一時フォルダにコピーし、play と同じコードの部屋で 3 人(Chromium)で開始 → state が全員に届く。ページエラー 0
+- `tests/play.test.mjs`: 本番の `tap-battle` を zip にして投稿 → デバッグ部屋 → 配信される HTML が元ファイルと完全一致
+
+### 人が確認すること
+- [ ] `Docs/PORTAL_PATCH.md` を読んで、本番に ID 分離(なりすまし対策)を入れるか決める。**本番は今、部屋の一覧に出ている他人の playerId を名乗るとその人になれる**
+- [ ] 本番の seed がロビーで待っていた人に届かない(全員 1 になる)件。PORTAL_PATCH §1.3
+- [ ] play-dev の iframe は仕様どおり `sandbox="allow-scripts"` だけなので、`alert`/`confirm` を使うゲームは play-dev では動かない(本番は allow-modals 付き)。投稿ゲームのルールとしてこれでよいか
+
 ## 2026-11-04 夜間セッション1: 基盤と dev/play-dev サーバー(項目 1〜9 のコードを作成)
 
 ### ⚠ 最初に読んでください

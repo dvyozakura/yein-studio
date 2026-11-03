@@ -1,1 +1,1 @@
-{"phase":"夜間セッション2: yein Studio","done":0,"total":10,"current":"0. セッション1の検証と本番との突き合わせ","detail":"現状をコミットしてテスト実行を開始"}
+{"phase":"夜間セッション2: yein Studio","done":1,"total":10,"current":"1. Electron の雛形","detail":"項目0完了: 本番コピーへ置き換え、test 84/84・e2e 4/4・smoke OK"}

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { startStudioServer } from '../server/play/standalone.mjs';
 import { ROOT } from '../server/config.mjs';
-import { wsConnect } from './wsclient.mjs';
+import { wsConnect, joinRoom } from './wsclient.mjs';
 import { rawRequest } from './helpers.mjs';
 import { INDEX_HTML } from './fixtures.mjs';
 
@@ -37,19 +37,19 @@ test('studio preview server: token-protected room page, project files, WS relay'
     assert.equal((await fetch(`${base}/yein-sdk.js`)).status, 200);
 
     await assert.rejects(wsConnect(base, { path: '/ws' }), (e) => e.status === 403);
-    const a = await wsConnect(base, { path: `/ws?k=${srv.token}` });
-    const b = await wsConnect(base, { path: `/ws?k=${srv.token}` });
-    a.send({ t: 'join', code, name: 'A' });
-    const wa = await a.next('welcome');
-    b.send({ t: 'join', code, name: 'B' });
-    await b.next('welcome');
-    assert.equal(wa.room.hostId, wa.you.id);
-    a.send({ t: 'start' });
-    const st = await b.next('started');
-    assert.equal(st.game.url, `/g/s/${srv.token}/index.html`);
-    a.send({ t: 'setState', state: { x: 1 } });
-    assert.deepEqual((await b.next('state')).state, { x: 1 });
-    a.close(); b.close();
+    const wsPath = `/ws?k=${srv.token}`;
+    const a = await joinRoom(base, code, { name: 'A', path: wsPath });
+    const b = await joinRoom(base, code, { name: 'B', path: wsPath });
+    assert.equal(a.room.hostId, a.id);
+    a.ws.send({ type: 'start' });
+    const st = await b.ws.next((m) => m.type === 'room' && m.room.phase === 'playing');
+    assert.equal(st.room.game.url, `/g/s/${srv.token}/index.html`);
+    a.ws.send({ type: 'game', kind: 'state', state: { x: 1 } });
+    assert.deepEqual((await b.ws.next((m) => m.type === 'game' && m.kind === 'state')).state, { x: 1 });
+    // common API on the Studio server too
+    const seed = await (await fetch(`${base}/api/common/seed`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-room-code': code, 'x-player-token': b.token }, body: '{}' })).json();
+    assert.equal(seed.seed, st.room.seed);
+    a.ws.close(); b.ws.close();
   });
 });
 

@@ -21,7 +21,7 @@
   <p class="muted">1〜100 の数字を出そう。みんなの平均にいちばん近い人の勝ち。</p>
   <div id="value"></div>
   <div class="pad" id="pad"></div>
-  <div class="right-hand"><button id="send" disabled>この数字で出す</button></div>
+  <div class="right-hand"><button class="btn" id="send" disabled>この数字で出す</button></div>
   <p id="status" class="muted"></p>
 </section>
 
@@ -30,8 +30,8 @@
   <p>平均 <strong id="avg" class="big"></strong></p>
   <ul id="picks"></ul>
   <div class="right-hand">
-    <button id="again" hidden>もう一回</button>
-    <button id="lobby" class="secondary" hidden>ロビーへ戻る</button>
+    <button class="btn" id="again" hidden>もう一回</button>
+    <button id="lobby" class="btn ghost" hidden>ロビーへ戻る</button>
   </div>
 </section>
 
@@ -65,7 +65,7 @@
     $('#send').disabled = done || !(n >= 1 && n <= 100);
   }
 
-  function show(id) { for (const x of ['pick', 'result']) $('#' + x).hidden = x !== id; }
+  function show(id) { for (const x of ['pick', 'result']) { const el = $('#' + x); el.hidden = x !== id; el.classList.toggle('on', x === id); } }
   function applyState(s) {
     if (!s) return;
     if (s.phase === 'pick') {

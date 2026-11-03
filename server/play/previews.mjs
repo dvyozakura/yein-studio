@@ -30,7 +30,7 @@ export function setup(ctx) {
     let room = pv.room_code ? rooms.getRoom(pv.room_code) : null;
     if (room && room.meta.previewToken === pv.token) return room;
     const game = JSON.parse(fs.readFileSync(path.join(pv.dir, 'game.json'), 'utf8'));
-    room = rooms.createRoom({ kind: 'preview', game: ctx.play.gameFromJson(game, `/g/p/${pv.token}`), meta: { previewToken: pv.token } });
+    room = rooms.createRoom({ kind: 'preview', game: ctx.play.gameFromJson(game, `/g/p/${pv.token}`, game.id), meta: { previewToken: pv.token } });
     db.run('UPDATE previews SET room_code = ? WHERE token = ?', room.code, pv.token);
     return room;
   }

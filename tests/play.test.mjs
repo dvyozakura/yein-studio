@@ -4,20 +4,24 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { startTestApp, loginAs, ADMIN, client, rawRequest } from './helpers.mjs';
 import { goodZip, upload, zipWith } from './fixtures.mjs';
-import { wsConnect, joinRoom } from './wsclient.mjs';
+import { wsConnect, joinRoom, quiet } from './wsclient.mjs';
 import { WS_LIMITS } from '../server/play/rooms.mjs';
 import { qrMatrix, qrSvg, rsDivisor, rsRemainder } from '../shared/qr.mjs';
 
-async function debugRoom(t) {
+async function debugRoom(t, zip = goodZip()) {
   const user = await loginAs(t, `maker${Math.random().toString(36).slice(2, 8)}@example.com`);
-  const r = await upload(user, goodZip());
+  const r = await upload(user, zip);
+  assert.equal(r.status, 200, r.text);
   const admin = await loginAs(t, ADMIN);
   const room = await admin.post(`/api/admin/versions/${r.json.submission.versionId}/debug-room`);
   assert.equal(room.status, 200, room.text);
   return { ...room.json, user, admin, versionId: r.json.submission.versionId };
 }
 
-test('debug room: URL + QR; players join; host starts; state is relayed', async () => {
+const isRoom = (pred) => (m) => m.type === 'room' && pred(m.room);
+const isGame = (kind, pred = () => true) => (m) => m.type === 'game' && m.kind === kind && pred(m);
+
+test('debug room: URL + QR; players join; host starts; production protocol is relayed', async () => {
   const t = await startTestApp();
   try {
     const d = await debugRoom(t);
@@ -27,35 +31,54 @@ test('debug room: URL + QR; players join; host starts; state is relayed', async 
     const page = await fetch(d.url);
     assert.equal(page.status, 200);
     assert.match(await page.text(), /room\.js/);
+    const qr = await fetch(`${t.play}/qr/${d.code}`);
+    assert.equal(qr.status, 200);
+    assert.match(qr.headers.get('content-type'), /image\/svg\+xml/);
+    assert.equal((await fetch(`${t.play}/qr/ZZZZZZ`)).status, 404);
 
     const host = await joinRoom(t.play, d.code, { name: 'ホスト' });
-    const guest = await joinRoom(t.play, d.code, { name: 'ゲスト' });
+    const guest = await joinRoom(t.play, d.code.toLowerCase(), { name: 'ゲスト' });
     assert.equal(host.room.hostId, host.id);
     assert.equal(guest.room.hostId, host.id);
+    assert.equal(host.room.game.id, 'test-game');
     assert.ok(host.token && host.token.length >= 32);
     assert.ok(!JSON.stringify(guest.room).includes(host.token), 'secret token never shared');
-    const pl = await host.ws.next((m) => m.t === 'players' && m.players.length === 2);
-    assert.ok(!JSON.stringify(pl).includes(guest.token));
+    const r2 = await host.ws.next(isRoom((r) => r.players.length === 2));
+    assert.ok(!JSON.stringify(r2).includes(guest.token));
 
-    host.ws.send({ t: 'start' });
-    const st = await guest.ws.next('started');
-    assert.match(st.game.url, /^\/g\/v\/[A-Za-z0-9_-]+\/index\.html$/);
-    host.ws.send({ t: 'setState', state: { phase: 'play', n: 1 } });
-    assert.deepEqual((await guest.ws.next('state')).state, { phase: 'play', n: 1 });
-    host.ws.send({ t: 'patchState', patch: { n: 2 } });
-    assert.deepEqual((await guest.ws.next((m) => m.t === 'state' && m.state.n === 2)).state, { phase: 'play', n: 2 });
-    guest.ws.send({ t: 'action', name: 'pick', data: { n: 3 } });
-    const a = await host.ws.next('action');
-    assert.deepEqual(a, { t: 'action', from: guest.id, name: 'pick', data: { n: 3 } });
-    host.ws.send({ t: 'to', target: guest.id, name: 'secret', data: 'word' });
-    assert.equal((await guest.ws.next('to')).data, 'word');
-    guest.ws.send({ t: 'setState', state: { hacked: true } });
-    assert.equal((await guest.ws.next('error')).error, 'host_only');
-    host.ws.send({ t: 'end', result: { title: 'おわり' } });
-    assert.equal((await guest.ws.next('ended')).result.title, 'おわり');
+    // non-host cannot start; host can
+    guest.ws.send({ type: 'start' });
+    assert.ok(await quiet(guest.ws, isRoom((r) => r.phase === 'playing')));
+    host.ws.send({ type: 'pickGame', gameId: 'test-game' });
+    host.ws.send({ type: 'start' });
+    const playing = await guest.ws.next(isRoom((r) => r.phase === 'playing'));
+    assert.match(playing.room.game.url, /^\/g\/v\/[A-Za-z0-9_-]+\/index\.html$/);
+    assert.ok(Number.isInteger(playing.room.seed));
+
+    host.ws.send({ type: 'game', kind: 'state', state: { phase: 'play', n: 1 } });
+    assert.deepEqual((await guest.ws.next(isGame('state'))).state, { phase: 'play', n: 1 });
+    host.ws.send({ type: 'game', kind: 'patch', patch: { n: 2 } });
+    assert.deepEqual((await guest.ws.next(isGame('state', (m) => m.state.n === 2))).state, { phase: 'play', n: 2 });
+    guest.ws.send({ type: 'game', kind: 'action', name: 'pick', data: { n: 3 } });
+    const a = await host.ws.next(isGame('action'));
+    assert.deepEqual(a, { type: 'game', kind: 'action', from: guest.id, name: 'pick', data: { n: 3 } });
+    host.ws.send({ type: 'game', kind: 'to', playerId: guest.id, name: 'secret', data: 'word' });
+    assert.equal((await guest.ws.next(isGame('to'))).data, 'word');
+    guest.ws.send({ type: 'game', kind: 'event', name: 'cheer', data: 1 });
+    assert.equal((await host.ws.next(isGame('event'))).from, guest.id);
+    // participants cannot write the state
+    guest.ws.send({ type: 'game', kind: 'state', state: { hacked: true } });
+    assert.ok(await quiet(host.ws, isGame('state', (m) => m.state?.hacked)));
+    guest.ws.send({ type: 'game', kind: 'sync' });
+    assert.deepEqual((await guest.ws.next(isGame('state'))).state, { phase: 'play', n: 2 });
+    // nobody new can join during a game
+    await assert.rejects(joinRoom(t.play, d.code, { name: 'late' }), /playing/);
+    host.ws.send({ type: 'end', results: { title: 'おわり', ranking: [{ playerId: guest.id, label: '1位' }] } });
+    assert.equal((await guest.ws.next('ended')).results.title, 'おわり');
+    await guest.ws.next(isRoom((r) => r.phase === 'lobby'));
 
     // The game files are served from play-dev with CSP + nosniff.
-    const g = await fetch(t.play + st.game.url);
+    const g = await fetch(t.play + playing.room.game.url);
     assert.equal(g.status, 200);
     const csp = g.headers.get('content-security-policy');
     assert.match(csp, /default-src 'none'/);
@@ -64,11 +87,13 @@ test('debug room: URL + QR; players join; host starts; state is relayed', async 
     assert.match(csp, /connect-src 'self' ws:\/\/127\.0\.0\.1:\d+/);
     assert.match(csp, /sandbox allow-scripts/);
     assert.equal(g.headers.get('x-content-type-options'), 'nosniff');
-    const js = await fetch(t.play + st.game.url.replace('index.html', 'js/main.js'));
+    const js = await fetch(t.play + playing.room.game.url.replace('index.html', 'js/main.js'));
     assert.equal(js.status, 200);
     assert.match(js.headers.get('content-type'), /javascript/);
-    // The SDK is served too.
-    assert.equal((await fetch(t.play + '/yein-sdk.js')).status, 200);
+    // The SDK and the production room assets are served too.
+    for (const f of ['/yein-sdk.js', '/game-base.css', '/app.js', '/room.js', '/style.css', '/icon.svg']) {
+      assert.equal((await fetch(t.play + f)).status, 200, f);
+    }
     host.ws.close(); guest.ws.close();
   } finally { await t.close(); }
 });
@@ -77,10 +102,12 @@ test('rooms cannot be created over WebSocket', async () => {
   const t = await startTestApp();
   try {
     const ws = await wsConnect(t.play);
-    ws.send({ t: 'create', game: 'x' });
+    ws.send({ type: 'create', name: 'x' });
     assert.equal((await ws.next('error')).error, 'create_not_allowed');
-    ws.send({ t: 'join', code: 'ZZZZZZ', name: 'x' });
-    assert.equal((await ws.next('error')).error, 'no_such_room');
+    ws.send({ type: 'join', code: 'ZZZZZZ', name: 'x' });
+    assert.equal((await ws.next('error')).error, 'no_room');
+    ws.send({ type: 'start' });
+    assert.equal((await ws.next('error')).error, 'not_in_room');
     ws.close();
   } finally { await t.close(); }
 });
@@ -90,21 +117,35 @@ test('public id alone cannot impersonate; secret token reconnects', async () => 
   try {
     const d = await debugRoom(t);
     const host = await joinRoom(t.play, d.code, { name: 'ホスト' });
-    // Attacker knows the host's public id (it is in the player list) and tries it as a token / name.
-    const evil1 = await joinRoom(t.play, d.code, { name: 'evil', token: host.id });
-    assert.notEqual(evil1.id, host.id);
-    const evil2 = await joinRoom(t.play, d.code, { name: 'evil', token: host.id + 'x'.repeat(30) });
+    // Attacker knows the host's public id (it is in the player list) and tries it the production way
+    // (playerId) and as a token.
+    const ws1 = await wsConnect(t.play);
+    ws1.send({ type: 'join', code: d.code, name: 'evil', playerId: host.id });
+    const j1 = await ws1.next('joined');
+    assert.notEqual(j1.playerId, host.id);
+    const evil2 = await joinRoom(t.play, d.code, { name: 'evil', token: host.id });
     assert.notEqual(evil2.id, host.id);
-    evil1.ws.send({ t: 'start' });
-    assert.equal((await evil1.ws.next('error')).error, 'host_only');
-    // Reconnect with the real secret: same identity, old socket is replaced.
+    const evil3 = await joinRoom(t.play, d.code, { name: 'evil', token: host.id + 'x'.repeat(30) });
+    assert.notEqual(evil3.id, host.id);
+    ws1.send({ type: 'start' });
+    ws1.send({ type: 'kick', playerId: host.id });
+    assert.ok(await quiet(host.ws, (m) => m.type === 'kicked' || (m.type === 'room' && m.room.phase === 'playing')));
+    // The host starts; in a game, unknown people cannot join, the real token can.
+    host.ws.send({ type: 'start' });
+    await host.ws.next(isRoom((r) => r.phase === 'playing'));
+    host.ws.send({ type: 'game', kind: 'state', state: { s: 1 } });
+    await assert.rejects(joinRoom(t.play, d.code, { name: 'evil', token: 'y'.repeat(40) }), /playing/);
+    const ws4 = await wsConnect(t.play);
+    ws4.send({ type: 'join', code: d.code, playerId: host.id });
+    assert.equal((await ws4.next('error')).error, 'playing', 'public id is not a reconnect credential');
+    host.ws.close();
+    await new Promise((r) => setTimeout(r, 100));
     const again = await joinRoom(t.play, d.code, { token: host.token });
     assert.equal(again.id, host.id);
     assert.equal(again.room.hostId, host.id);
-    await host.ws.next('replaced');
-    again.ws.send({ t: 'start' });
-    await again.ws.next('started');
-    for (const c of [evil1, evil2, again]) c.ws.close();
+    assert.equal(again.token, host.token, 'no new token is issued on reconnect');
+    assert.deepEqual((await again.ws.next(isGame('state'))).state, { s: 1 }, 'state restored on reconnect');
+    for (const c of [ws1, evil2.ws, evil3.ws, ws4, again.ws]) c.close();
   } finally { await t.close(); }
 });
 
@@ -113,34 +154,40 @@ test('WS limits: message size, rate, state size, players per room, room count', 
   try {
     const d = await debugRoom(t);
     const host = await joinRoom(t.play, d.code, { name: 'H' });
-    host.ws.send({ t: 'start' });
-    await host.ws.next('started');
+    host.ws.send({ type: 'start' });
+    await host.ws.next(isRoom((r) => r.phase === 'playing'));
 
     // state over 256KB is refused (message itself is under 300KB)
-    host.ws.send({ t: 'setState', state: { big: 'x'.repeat(WS_LIMITS.stateBytes + 10) } });
-    assert.equal((await host.ws.next('error')).error, 'state_too_large');
+    host.ws.send({ type: 'game', kind: 'state', state: { big: 'x'.repeat(WS_LIMITS.stateBytes + 10) } });
+    assert.equal((await host.ws.next('error')).error, 'state_too_big');
+    host.ws.send({ type: 'game', kind: 'patch', patch: { big: 'x'.repeat(WS_LIMITS.stateBytes + 10) } });
+    assert.equal((await host.ws.next('error')).error, 'state_too_big');
 
-    // rate: more than 60 messages in a second -> rate_limited
-    for (let i = 0; i < 100; i++) host.ws.send({ t: 'ping' });
-    await host.ws.next((m) => m.t === 'error' && m.error === 'rate_limited');
-    const pongs = host.ws.messages.filter((m) => m.t === 'pong').length;
-    // (the 1-second window may roll over during the burst, so allow a little slack)
-    assert.ok(pongs < 100, `some pings were dropped (pongs ${pongs})`);
+    // rate: more than 60 messages in a second -> the rest is dropped
+    for (let i = 0; i < 100; i++) host.ws.send({ type: 'game', kind: 'sync' });
+    await host.ws.next((m) => m.type === 'error' && m.error === 'rate');
+    await new Promise((r) => setTimeout(r, 300));
+    const answered = host.ws.messages.filter((m) => m.type === 'game' && m.kind === 'state').length;
+    assert.ok(answered <= WS_LIMITS.msgBurst + 25, `some messages were dropped (answered ${answered})`);
+    assert.ok(answered >= 50, `about 60 were answered (answered ${answered})`);
+    host.ws.messages.length = 0;
+    // after a pause, messages go through again
+    await new Promise((r) => setTimeout(r, 1100));
+    host.ws.send({ type: 'game', kind: 'sync' });
+    await host.ws.next(isGame('state'));
+
+    host.ws.send({ type: 'end' });
+    await host.ws.next(isRoom((r) => r.phase === 'lobby'));
 
     // single message over 300KB closes the connection
     const big = await joinRoom(t.play, d.code, { name: 'B' });
-    big.ws.send({ t: 'event', name: 'x', data: 'y'.repeat(WS_LIMITS.messageBytes + 100) });
+    big.ws.send({ type: 'game', kind: 'event', name: 'x', data: 'y'.repeat(WS_LIMITS.messageBytes + 100) });
     assert.equal(await big.ws.waitClose(), 1009);
 
-    // flooding far above the limit disconnects
-    const flood = await joinRoom(t.play, d.code, { name: 'F' });
-    for (let i = 0; i < 400; i++) flood.ws.send('{"t":"ping"}');
-    assert.equal(await flood.ws.waitClose(), 1008);
-
-    // 16 players max (host + B + F are already members)
+    // 16 players max
     const extra = [];
-    for (let i = 3; i < WS_LIMITS.playersPerRoom; i++) extra.push(await joinRoom(t.play, d.code, { name: 'p' + i }));
-    await assert.rejects(joinRoom(t.play, d.code, { name: 'late' }), /room_full/);
+    for (let i = 1; i < WS_LIMITS.playersPerRoom; i++) extra.push(await joinRoom(t.play, d.code, { name: 'p' + i }));
+    await assert.rejects(joinRoom(t.play, d.code, { name: 'late' }), /full/);
     for (const e of extra) e.ws.close();
     host.ws.close();
 
@@ -150,6 +197,37 @@ test('WS limits: message size, rate, state size, players per room, room count', 
     const r = await d.admin.post(`/api/admin/versions/${d.versionId}/debug-room`);
     assert.equal(r.status, 503);
     assert.equal(r.json.error, 'room_limit');
+  } finally { await t.close(); }
+});
+
+test('a production-style game (tap-battle copied to a temp folder) is accepted and served as-is', async (tt) => {
+  const src = 'C:\\Users\\izumi shota\\Documents\\yein\\games\\tap-battle';
+  if (!fs.existsSync(src)) return tt.skip('production tap-battle not found');
+  const t = await startTestApp();
+  try {
+    const copy = path.join(t.tmp, 'tap-battle');
+    fs.cpSync(src, copy, { recursive: true }); // read-only use of production; work on the copy
+    const { makeZip } = await import('../server/lib/zipwrite.mjs');
+    const files = fs.readdirSync(copy).map((n) => ({ name: n, data: fs.readFileSync(path.join(copy, n)) }));
+    const user = await loginAs(t, 'tap@example.com');
+    const r = await upload(user, makeZip(files), { gameId: 'tap-battle' });
+    assert.equal(r.status, 200, r.text);
+    const admin = await loginAs(t, ADMIN);
+    const room = await admin.post(`/api/admin/versions/${r.json.submission.versionId}/debug-room`);
+    assert.equal(room.status, 200, room.text);
+    const host = await joinRoom(t.play, room.json.code, { name: 'H' });
+    const guest = await joinRoom(t.play, room.json.code, { name: 'G' });
+    assert.equal(host.room.game.name, '連打バトル');
+    assert.equal(host.room.game.minPlayers, 2);
+    host.ws.send({ type: 'start' });
+    const playing = await guest.ws.next(isRoom((x) => x.phase === 'playing'));
+    const html = await (await fetch(t.play + playing.room.game.url)).text();
+    assert.equal(html, fs.readFileSync(path.join(copy, 'index.html'), 'utf8'), 'served unchanged');
+    assert.match(html, /src="\/yein-sdk\.js"/);
+    // a game's tap action reaches the host the way the SDK sends it
+    guest.ws.send({ type: 'game', kind: 'action', name: 'tap', data: { n: 1 } });
+    assert.equal((await host.ws.next(isGame('action'))).name, 'tap');
+    host.ws.close(); guest.ws.close();
   } finally { await t.close(); }
 });
 
@@ -272,9 +350,7 @@ test('game file paths cannot escape the version folder', async () => {
   try {
     const d = await debugRoom(t);
     const host = await joinRoom(t.play, d.code, { name: 'H' });
-    host.ws.send({ t: 'start' });
-    const st = await host.ws.next('started');
-    const base = st.game.url.replace('index.html', '');
+    const base = host.room.game.url.replace('index.html', '');
     for (const p of ['..%2f..%2fgame.json', '%2e%2e/%2e%2e/x', 'a%5cb.js', '%00.js']) {
       const r = await rawRequest(t.play, { path: base + p });
       assert.ok([400, 404].includes(r.status), `${p} -> ${r.status}`);

@@ -18,13 +18,13 @@
 <section id="wait" class="screen center" hidden>
   <h1>👆 連打バトル</h1>
   <p class="muted">スタートしたら 10 秒間、ボタンをたくさん押そう。</p>
-  <div class="right-hand"><button id="start" hidden>スタート</button></div>
+  <div class="right-hand"><button class="btn" id="start" hidden>スタート</button></div>
   <p id="wait-guest" class="muted" hidden>ホストがスタートするのを待っています</p>
 </section>
 
 <section id="play" class="screen center" hidden>
   <p>のこり <span id="timer" class="big">10</span> 秒</p>
-  <button id="tap">押す!</button>
+  <button class="btn" id="tap">押す!</button>
   <p class="count" id="mine">0</p>
 </section>
 
@@ -32,8 +32,8 @@
   <h1 id="winner"></h1>
   <ol id="board"></ol>
   <div class="right-hand">
-    <button id="again" hidden>もう一回</button>
-    <button id="lobby" class="secondary" hidden>ロビーへ戻る</button>
+    <button class="btn" id="again" hidden>もう一回</button>
+    <button id="lobby" class="btn ghost" hidden>ロビーへ戻る</button>
   </div>
 </section>
 
@@ -48,7 +48,7 @@
   let pending = 0;       // taps not yet sent to the host
   let myTotal = 0;
 
-  function show(id) { for (const s of ['wait', 'play', 'result']) $('#' + s).hidden = s !== id; }
+  function show(id) { for (const s of ['wait', 'play', 'result']) { const el = $('#' + s); el.hidden = s !== id; el.classList.toggle('on', s === id); } }
 
   function applyState(s) {
     if (!s) return;

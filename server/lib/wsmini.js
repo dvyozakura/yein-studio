@@ -1,193 +1,147 @@
-// Minimal WebSocket server (RFC 6455), dependency-free. Text frames only.
-// Written from scratch for yein-dev (production lib/wsmini.js could not be read; see Docs/BLOCKERS.md).
-import crypto from 'node:crypto';
-import { EventEmitter } from 'node:events';
+// 依存ゼロの最小 WebSocket サーバー（RFC 6455 のテキスト/ping/pong/close のみ）
+// 本番 yein の lib/wsmini.js のコピー。yein-dev での変更点(Docs/PORTAL_PATCH.md):
+//  - 1メッセージの上限を maxPayload で指定できる(既定 2MB。play-dev は 300KB)。超えたら close(1009)
+//  - 断片化したメッセージの合計にも上限をかける
+//  - 2ポートを1プロセスで扱うため、upgrade の受け付けを関数(acceptUpgrade)でも呼べるようにした
+//  - 死んだ接続の掃除(本番 server.js の setInterval)を startHeartbeat() として切り出した
+import crypto from "node:crypto";
+import { EventEmitter } from "node:events";
 
-const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
+const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
-export class WsConnection extends EventEmitter {
-  constructor(socket, { maxPayload = 300 * 1024 } = {}) {
+export class WebSocket extends EventEmitter {
+  static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
+  OPEN = 1;
+  constructor(socket, { maxPayload = 2 * 1024 * 1024 } = {}) {
     super();
     this.socket = socket;
     this.maxPayload = maxPayload;
-    this.buf = Buffer.alloc(0);
-    this.fragments = [];
-    this.fragSize = 0;
-    this.closed = false;
-    this.alive = true;
-    socket.setNoDelay(true);
-    socket.on('data', (d) => this._onData(d));
-    socket.on('close', () => this._finish(this._closeCode ?? 1006));
-    socket.on('error', () => this._finish(this._closeCode ?? 1006));
+    this.readyState = WebSocket.OPEN;
+    this.closeCode = null;
+    this._buf = Buffer.alloc(0);
+    this._frag = null;
+    socket.on("data", (d) => this._onData(d));
+    socket.on("close", () => this._closed());
+    socket.on("error", () => this._closed());
+    socket.on("end", () => this._closed());
   }
-
-  _finish(code, reason = '') {
-    if (this.closed) return;
-    this.closed = true;
-    try { this.socket.destroy(); } catch {}
-    this.emit('close', code, reason);
+  _closed() {
+    if (this.readyState === WebSocket.CLOSED) return;
+    this.readyState = WebSocket.CLOSED;
+    this.emit("close", this.closeCode ?? 1006);
   }
-
   _onData(d) {
-    if (this.closed || this._closeCode !== undefined) return;
-    this.buf = this.buf.length ? Buffer.concat([this.buf, d]) : d;
-    try {
-      while (this._closeCode === undefined && this._parse()) { /* keep parsing */ }
-    } catch {
-      this.close(1002, 'protocol error');
-    }
-  }
-
-  _parse() {
-    const b = this.buf;
-    if (b.length < 2) return false;
-    const fin = (b[0] & 0x80) !== 0;
-    const rsv = b[0] & 0x70;
-    const opcode = b[0] & 0x0f;
-    const masked = (b[1] & 0x80) !== 0;
-    let len = b[1] & 0x7f;
-    let off = 2;
-    if (rsv) { this.close(1002, 'rsv'); return false; }
-    if (!masked) { this.close(1002, 'unmasked'); return false; }
-    if (len === 126) {
-      if (b.length < 4) return false;
-      len = b.readUInt16BE(2);
-      off = 4;
-    } else if (len === 127) {
-      if (b.length < 10) return false;
-      const hi = b.readUInt32BE(2);
-      const lo = b.readUInt32BE(6);
-      if (hi !== 0) { this.close(1009, 'too big'); return false; }
-      len = lo;
-      off = 10;
-    }
-    if (opcode < 8 && this.fragSize + len > this.maxPayload) { this.close(1009, 'message too big'); return false; }
-    if (opcode >= 8 && (len > 125 || !fin)) { this.close(1002, 'bad control frame'); return false; }
-    if (b.length < off + 4 + len) return false;
-    const mask = b.subarray(off, off + 4);
-    const payload = Buffer.from(b.subarray(off + 4, off + 4 + len));
-    for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i & 3];
-    this.buf = b.subarray(off + 4 + len);
-
-    switch (opcode) {
-      case 0x0: // continuation
-        if (!this.fragments.length) { this.close(1002, 'unexpected continuation'); return false; }
-        this.fragments.push(payload);
-        this.fragSize += payload.length;
-        if (fin) this._deliver();
-        break;
-      case 0x1: // text
-      case 0x2: // binary
-        if (this.fragments.length) { this.close(1002, 'expected continuation'); return false; }
-        this.fragOpcode = opcode;
-        this.fragments.push(payload);
-        this.fragSize = payload.length;
-        if (fin) this._deliver();
-        break;
-      case 0x8: { // close
-        const code = payload.length >= 2 ? payload.readUInt16BE(0) : 1005;
-        this.close(code === 1005 ? 1000 : code);
-        return false;
+    if (this.readyState !== WebSocket.OPEN) return;
+    this._buf = this._buf.length ? Buffer.concat([this._buf, d]) : d;
+    while (this.readyState === WebSocket.OPEN) {
+      const b = this._buf;
+      if (b.length < 2) return;
+      const fin = (b[0] & 0x80) !== 0, op = b[0] & 0x0f, masked = (b[1] & 0x80) !== 0;
+      let len = b[1] & 0x7f, off = 2;
+      if (len === 126) { if (b.length < 4) return; len = b.readUInt16BE(2); off = 4; }
+      else if (len === 127) { if (b.length < 10) return; len = Number(b.readBigUInt64BE(2)); off = 10; }
+      const fragSize = this._frag ? this._frag.size : 0;
+      if (op < 8 && len + fragSize > this.maxPayload) return this.close(1009); // 大きすぎるメッセージ
+      const mlen = masked ? 4 : 0;
+      if (b.length < off + mlen + len) return;
+      let payload = b.subarray(off + mlen, off + mlen + len);
+      if (masked) {
+        const mask = b.subarray(off, off + 4);
+        payload = Buffer.from(payload);
+        for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i & 3];
       }
-      case 0x9: // ping
-        this._sendFrame(0xA, payload);
-        break;
-      case 0xA: // pong
-        this.alive = true;
-        break;
-      default:
-        this.close(1002, 'bad opcode');
-        return false;
+      this._buf = b.subarray(off + mlen + len);
+      this._onFrame(fin, op, payload);
     }
-    return !this.closed;
   }
-
-  _deliver() {
-    const data = Buffer.concat(this.fragments);
-    const op = this.fragOpcode;
-    this.fragments = [];
-    this.fragSize = 0;
-    if (op !== 0x1) { this.close(1003, 'text only'); return; }
-    let text;
-    try { text = new TextDecoder('utf-8', { fatal: true }).decode(data); } catch { this.close(1007, 'bad utf-8'); return; }
-    this.emit('message', text);
+  _onFrame(fin, op, payload) {
+    if (op === 0x8) { this.close(); return; }
+    if (op === 0x9) { this._write(0xa, payload); return; }
+    if (op === 0xa) { this.emit("pong"); return; }
+    if (op === 0x1 || op === 0x2 || op === 0x0) {
+      if (op !== 0x0) this._frag = { op, parts: [payload], size: payload.length };
+      else if (this._frag) { this._frag.parts.push(payload); this._frag.size += payload.length; }
+      else return;
+      if (fin) {
+        const data = Buffer.concat(this._frag.parts); const kind = this._frag.op; this._frag = null;
+        if (kind === 0x1) this.emit("message", data.toString("utf8")); else this.emit("message", data);
+      }
+    }
   }
-
-  _sendFrame(opcode, payload) {
-    if (this.closed) return;
-    if (this._closeCode !== undefined && opcode !== 0x8) return; // closing: nothing but the close frame
+  _write(op, payload = Buffer.alloc(0)) {
+    if (this.readyState !== WebSocket.OPEN && op !== 0x8) return;
     const len = payload.length;
-    let header;
-    if (len < 126) {
-      header = Buffer.from([0x80 | opcode, len]);
-    } else if (len < 65536) {
-      header = Buffer.alloc(4);
-      header[0] = 0x80 | opcode; header[1] = 126; header.writeUInt16BE(len, 2);
-    } else {
-      header = Buffer.alloc(10);
-      header[0] = 0x80 | opcode; header[1] = 127; header.writeUInt32BE(0, 2); header.writeUInt32BE(len, 6);
-    }
-    try { this.socket.write(Buffer.concat([header, payload])); } catch { this._finish(1006); }
+    let head;
+    if (len < 126) head = Buffer.from([0x80 | op, len]);
+    else if (len < 65536) { head = Buffer.alloc(4); head[0] = 0x80 | op; head[1] = 126; head.writeUInt16BE(len, 2); }
+    else { head = Buffer.alloc(10); head[0] = 0x80 | op; head[1] = 127; head.writeBigUInt64BE(BigInt(len), 2); }
+    try { this.socket.write(Buffer.concat([head, payload])); } catch {}
   }
-
-  send(text) {
-    this._sendFrame(0x1, Buffer.from(String(text), 'utf8'));
-  }
-
-  close(code = 1000, reason = '') {
-    if (this.closed || this._closeCode !== undefined) return;
-    this._closeCode = code;
-    const r = Buffer.from(String(reason).slice(0, 100));
-    const p = Buffer.alloc(2 + r.length);
-    p.writeUInt16BE(code, 0);
-    r.copy(p, 2);
-    this._sendFrame(0x8, p);
+  send(text) { this._write(0x1, Buffer.from(String(text), "utf8")); }
+  ping() { this._write(0x9); }
+  close(code = 1000) {
+    if (this.readyState >= WebSocket.CLOSING) return;
+    this.readyState = WebSocket.CLOSING;
+    this.closeCode = code;
+    const p = Buffer.alloc(2); p.writeUInt16BE(code);
+    this._write(0x8, p);
     try { this.socket.end(); } catch {}
-    // Give the peer time to read the close frame and hang up (destroying early can reset the
-    // connection on Windows before the close frame is read).
-    setTimeout(() => this._finish(code, reason), 2000).unref();
+    setTimeout(() => this.terminate(), 500).unref?.();
   }
-
-  ping() {
-    this._sendFrame(0x9, Buffer.alloc(0));
-  }
+  terminate() { try { this.socket.destroy(); } catch {} this._closed(); }
 }
 
-/**
- * Complete a WebSocket handshake. Returns a WsConnection or null (socket destroyed).
- */
+/** upgrade リクエストを受け付けて WebSocket を返す(不正なら 400 を返して null)。 */
 export function acceptUpgrade(req, socket, head, opts = {}) {
-  const key = req.headers['sec-websocket-key'];
-  const upgrade = String(req.headers.upgrade || '').toLowerCase();
-  if (upgrade !== 'websocket' || typeof key !== 'string' || !/^[A-Za-z0-9+/]{22}==$/.test(key) || req.headers['sec-websocket-version'] !== '13') {
-    try { socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n'); } catch {}
+  if (String(req.headers.upgrade || "").toLowerCase() !== "websocket" || !req.headers["sec-websocket-key"]) {
+    try { socket.write("HTTP/1.1 400 Bad Request\r\n\r\n"); socket.destroy(); } catch {}
     return null;
   }
-  const accept = crypto.createHash('sha1').update(key + GUID).digest('base64');
-  socket.write(
-    'HTTP/1.1 101 Switching Protocols\r\n' +
-    'Upgrade: websocket\r\n' +
-    'Connection: Upgrade\r\n' +
-    `Sec-WebSocket-Accept: ${accept}\r\n\r\n`);
-  const ws = new WsConnection(socket, opts);
-  // Bytes that arrived with the upgrade request are parsed after the caller attached its listeners.
+  const accept = crypto.createHash("sha1").update(req.headers["sec-websocket-key"] + GUID).digest("base64");
+  socket.write(["HTTP/1.1 101 Switching Protocols", "Upgrade: websocket", "Connection: Upgrade", `Sec-WebSocket-Accept: ${accept}`, "", ""].join("\r\n"));
+  socket.setNoDelay(true);
+  const ws = new WebSocket(socket, opts);
+  // upgrade と一緒に届いたバイトは、呼び出し側がリスナーを付けた後で読む
   if (head && head.length) setImmediate(() => ws._onData(head));
   return ws;
 }
 
-export function rejectUpgrade(socket, status = 403, text = 'Forbidden') {
+/** 本番 server.js の「死んだ接続の掃除」と同じ処理を関数にしたもの。止める関数を返す。 */
+export function startHeartbeat(getClients, ms = 30_000) {
+  const t = setInterval(() => {
+    for (const ws of getClients()) {
+      if (!ws.isAlive) { ws.terminate(); continue; }
+      ws.isAlive = false;
+      ws.ping();
+    }
+  }, ms);
+  t.unref?.();
+  return () => clearInterval(t);
+}
+
+export function rejectUpgrade(socket, status = 403, text = "Forbidden") {
   try { socket.end(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); } catch {}
 }
 
-/** Heartbeat: ping every interval, drop connections that did not pong. */
-export function startHeartbeat(getConnections, intervalMs = 30_000) {
-  const t = setInterval(() => {
-    for (const ws of getConnections()) {
-      if (!ws.alive) { ws._finish(1006, 'timeout'); continue; }
-      ws.alive = false;
-      ws.ping();
+export class WebSocketServer extends EventEmitter {
+  constructor({ server, path = "/ws", maxPayload } = {}) {
+    super();
+    this.clients = new Set();
+    this.maxPayload = maxPayload;
+    if (server) {
+      server.on("upgrade", (req, socket, head) => {
+        const url = new URL(req.url, "http://x");
+        if (url.pathname !== path) { socket.write("HTTP/1.1 400 Bad Request\r\n\r\n"); socket.destroy(); return; }
+        this.handleUpgrade(req, socket, head);
+      });
     }
-  }, intervalMs);
-  t.unref();
-  return () => clearInterval(t);
+  }
+  handleUpgrade(req, socket, head) {
+    const ws = acceptUpgrade(req, socket, head, { maxPayload: this.maxPayload });
+    if (!ws) return null;
+    this.clients.add(ws);
+    ws.on("close", () => this.clients.delete(ws));
+    this.emit("connection", ws, req);
+    return ws;
+  }
 }

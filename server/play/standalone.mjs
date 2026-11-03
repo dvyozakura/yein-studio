@@ -11,7 +11,7 @@ import { acceptUpgrade, rejectUpgrade, startHeartbeat } from '../lib/wsmini.js';
 import { createRoomManager, WS_LIMITS } from './rooms.mjs';
 import { createCommonApi } from '../../shared/common-api.mjs';
 
-const PUBLIC_FILES = new Set(['yein-sdk.js', 'game-base.css', 'room.js', 'room.css']);
+import { PUBLIC_FILES } from './index.mjs';
 
 /**
  * @param {{projectDir:string, playPublicDir:string, dictPath?:string, log?:Function}} opts
@@ -125,7 +125,7 @@ export async function startStudioServer({ projectDir, playPublicDir, dictPath, l
     },
     async close() {
       stopHb();
-      for (const ws of conns) ws._finish(1001, 'shutdown');
+      for (const ws of conns) { ws.close(1001); ws.terminate(); }
       api.close();
       await new Promise((r) => { server.close(() => r()); server.closeAllConnections?.(); });
     },

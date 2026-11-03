@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeRouter } from '../lib/router.mjs';
+import { qrSvg } from '../../shared/qr.mjs';
 import { sendHtml, serveFile, safeJoin, redirect, originOf, sendJson } from '../lib/http.mjs';
 import { acceptUpgrade, rejectUpgrade, startHeartbeat } from '../lib/wsmini.js';
 import { createRoomManager, WS_LIMITS } from './rooms.mjs';
@@ -29,7 +30,8 @@ export function roomCsp(cfg) {
   return `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${ws}; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`;
 }
 
-const PUBLIC_FILES = new Set(['yein-sdk.js', 'game-base.css', 'room.js', 'room.css']);
+// play-public/ に置く公開ファイル(本番 public/ のコピー + room.js)。ゲームの iframe(opaque origin)からも読むので CORS を許可する
+export const PUBLIC_FILES = new Set(['yein-sdk.js', 'game-base.css', 'room.js', 'app.js', 'style.css', 'icon.svg']);
 
 export function setup(ctx) {
   const { cfg } = ctx;
@@ -45,9 +47,12 @@ export function setup(ctx) {
     rooms,
     roomDeletedHooks: [],
     roomUrl: (code) => `${cfg.playUrl}/r/${code}`,
-    gameFromJson(game, base) {
+    gameFromJson(game, base, id) {
       const entry = game && typeof game.entry === 'string' ? game.entry : 'index.html';
       return {
+        id: String(id || game?.id || 'game'),
+        description: typeof game?.description === 'string' ? game.description.slice(0, 300) : '',
+        minutes: Number.isFinite(game?.minutes) ? game.minutes : null,
         name: String(game?.name || ''),
         icon: typeof game?.icon === 'string' ? game.icon.slice(0, 4) : '',
         minPlayers: Number.isInteger(game?.minPlayers) ? game.minPlayers : 1,
@@ -77,7 +82,7 @@ export function setup(ctx) {
   ctx.onClose(() => {
     stopHb();
     clearInterval(sweepTimer);
-    for (const ws of conns) ws._finish(1001, 'shutdown');
+    for (const ws of conns) { ws.close(1001); ws.terminate(); }
   });
 
   // --- HTTP ---
@@ -90,6 +95,14 @@ export function setup(ctx) {
     if (!serveFile(req, res, roomPage, { 'Content-Security-Policy': roomCsp(cfg), 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY' })) {
       sendJson(res, 404, { ok: false, error: 'not_found' });
     }
+  });
+  // 部屋の QR(自前 SVG。外部サービスを使わない)
+  r.get('/qr/:code', async (req, res, u) => {
+    const code = String(u.params.code).replace(/.svg$/, '').toUpperCase();
+    if (!rooms.getRoom(code)) return sendJson(res, 404, { ok: false, error: 'not_found' });
+    const body = Buffer.from(qrSvg(ctx.play.roomUrl(code)));
+    res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Content-Length': body.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    res.end(body);
   });
   r.get('/:file', async (req, res, u) => {
     if (!PUBLIC_FILES.has(u.params.file) || !serveFile(req, res, path.join(pubRoot, u.params.file), { 'Access-Control-Allow-Origin': '*' })) {

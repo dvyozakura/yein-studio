@@ -128,7 +128,7 @@ export function setup(ctx) {
     const v = ctx.submissions.getVersion(u.params.vid);
     if (!v || v.deleted_at) throw new HttpError(404, 'not_found');
     const s = db.get('SELECT * FROM submissions WHERE id = ?', v.submission_id);
-    const game = ctx.play.gameFromJson(JSON.parse(v.game_json), `/g/v/${v.serve_key}`);
+    const game = ctx.play.gameFromJson(JSON.parse(v.game_json), `/g/v/${v.serve_key}`, s.game_id);
     let room;
     try {
       room = ctx.play.rooms.createRoom({ kind: 'debug', game, meta: { versionId: v.id } });

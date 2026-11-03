@@ -17,7 +17,7 @@
 <section id="wait" class="screen center" hidden>
   <h1>🐺 ワードウルフ</h1>
   <p class="muted">みんなに同じお題が配られる…ひとりを除いて。話し合って、違うお題の「ウルフ」を当てよう。</p>
-  <div class="right-hand"><button id="start" hidden>お題を配る</button></div>
+  <div class="right-hand"><button class="btn" id="start" hidden>お題を配る</button></div>
   <p id="wait-guest" class="muted" hidden>ホストが始めるのを待っています</p>
 </section>
 
@@ -25,7 +25,7 @@
   <p class="muted">あなたのお題(ほかの人に見せないで)</p>
   <div id="word" class="card">…</div>
   <p>話し合い のこり <strong id="timer"></strong></p>
-  <div class="right-hand"><button id="to-vote" hidden>投票にすすむ</button></div>
+  <div class="right-hand"><button class="btn" id="to-vote" hidden>投票にすすむ</button></div>
 </section>
 
 <section id="vote" class="screen" hidden>
@@ -42,8 +42,8 @@
   </div>
   <ul id="tally"></ul>
   <div class="right-hand">
-    <button id="again" hidden>もう一回</button>
-    <button id="lobby" class="secondary" hidden>ロビーへ戻る</button>
+    <button class="btn" id="again" hidden>もう一回</button>
+    <button id="lobby" class="btn ghost" hidden>ロビーへ戻る</button>
   </div>
 </section>
 
@@ -59,7 +59,7 @@
   let myVote = null;
   let timerId = 0;
 
-  function show(id) { for (const x of ['wait', 'talk', 'vote', 'result']) $('#' + x).hidden = x !== id; }
+  function show(id) { for (const x of ['wait', 'talk', 'vote', 'result']) { const el = $('#' + x); el.hidden = x !== id; el.classList.toggle('on', x === id); } }
 
   // Private word: arrives via yein.to(). If we reconnected and lost it, ask the host again.
   yein.on('to', ({ name: kind, data }) => {

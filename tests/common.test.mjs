@@ -6,7 +6,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { startTestApp } from './helpers.mjs';
 import { joinRoom } from './wsclient.mjs';
-import { createDictionary, storeSet, storeGet, STORE_LIMIT } from '../shared/common-api.mjs';
+import { createDictionary, storeSet, storeGet, STORE_LIMIT, DIFFICULTIES } from '../shared/common-api.mjs';
 
 function makeRoom(t) {
   return t.app.ctx.play.rooms.createRoom({ kind: 'debug', game: { name: 'x', url: '/g/v/x/index.html' } });
@@ -94,25 +94,63 @@ test('store unit: overwrite accounting', () => {
   assert.equal(storeSet(room, 'k'.repeat(101), 1).ok, false);
 });
 
-test('dictionary: layout detection on a synthetic dictionary', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'yein-dict-'));
-  const file = path.join(tmp, 'dict.sqlite');
+// Same tables as production games/yozakura (words / prompts / metadata), with a tiny synthetic content.
+function makeYozakuraDict(file) {
   const db = new DatabaseSync(file);
-  db.exec("CREATE TABLE words (id INTEGER PRIMARY KEY, word TEXT, reading TEXT, difficulty INTEGER); INSERT INTO words(word, reading, difficulty) VALUES ('林檎','りんご',1),('ゴリラ','ごりら',1),('喇叭','らっぱ',3);");
+  db.exec(`CREATE TABLE words (reading TEXT PRIMARY KEY, surface TEXT, length INTEGER);
+    CREATE TABLE prompts (length INTEGER, position INTEGER, char TEXT, answer TEXT, candidates INTEGER);
+    CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT);`);
+  const ins = db.prepare('INSERT INTO words VALUES (?,?,?)');
+  for (const [r, s] of [['りんご', '林檎'], ['ごりら', 'ゴリラ'], ['らっぱ', '喇叭'], ['さくら', '桜'], ['さかな', '魚']]) ins.run(r, s, r.length);
+  // "3 letters, index 0 is さ": 40 candidates (more than MIN_ANSWERS); another prompt with too few candidates
+  db.prepare('INSERT INTO prompts VALUES (?,?,?,?,?)').run(3, 0, 'さ', 'さくら', 40);
+  db.prepare('INSERT INTO prompts VALUES (?,?,?,?,?)').run(3, 2, 'ぱ', 'らっぱ', 3);
+  db.prepare("INSERT INTO metadata VALUES ('words', '5')").run();
   db.close();
+}
+
+test('dictionary: production Yozakura schema (has / question / check / info)', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'yein-dict-'));
+  const file = path.join(tmp, 'dictionary.sqlite');
+  makeYozakuraDict(file);
   const d = createDictionary(file);
   try {
     assert.equal(await d.available(), true);
-    assert.deepEqual(d.layout, { table: 'words', wordCol: 'word', readingCol: 'reading', difficultyCol: 'difficulty' });
-    assert.deepEqual(await d.has('りんご'), { ok: true, has: true });
-    assert.deepEqual(await d.has('リンゴ'), { ok: true, has: true }, 'katakana matches hiragana reading');
-    assert.deepEqual(await d.has('林檎'), { ok: true, has: true });
-    assert.deepEqual(await d.has('みかん'), { ok: true, has: false });
-    const q = await d.question(3);
-    assert.equal(q.word, '喇叭');
-    assert.equal(q.reading, 'らっぱ');
+    assert.deepEqual(await d.info(), { ok: true, words: 5, difficulties: DIFFICULTIES, minAnswers: 30 });
+    assert.deepEqual(await d.has('りんご'), { ok: true, has: true, word: 'りんご', surface: '林檎' });
+    assert.equal((await d.has('リンゴ')).has, true, 'katakana is normalized to hiragana');
+    assert.equal((await d.has('ﾘﾝｺﾞ')).has, true, 'half-width katakana too');
+    assert.equal((await d.has('みかん')).has, false);
+    assert.equal((await d.has('林檎')).has, false, 'lookup is by reading');
+    const q = await d.question('EASY');
+    assert.deepEqual(q, { ok: true, length: 3, position: 0, char: 'さ', candidates: 40, answer: 'さくら' });
+    // the example answer skips used words
+    assert.equal((await d.question('EASY', { used: 'さくら' })).answer, 'さかな');
+    assert.equal((await d.question('ENDGAME')).ok, false, 'no 15-letter prompts');
+    assert.deepEqual(await d.check({ word: 'さかな', length: 3, position: 0, char: 'さ' }), { ok: true, word: 'さかな', surface: '魚' });
+    assert.equal((await d.check({ word: 'さかな', length: 3, position: 0, char: 'さ', used: ['さかな'] })).ok, false);
+    assert.equal((await d.check({ word: 'りんご', length: 3, position: 0, char: 'さ' })).ok, false);
+    assert.equal((await d.check({ word: 'さめ', length: 3, position: 0, char: 'さ' })).ok, false);
   } finally {
     d.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('dictionary through /api/common (play-dev) with YOZAKURA_DICT pointing at a temp file', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'yein-dict-'));
+  const file = path.join(tmp, 'dictionary.sqlite');
+  makeYozakuraDict(file);
+  const t = await startTestApp({ dictPath: file });
+  try {
+    const room = makeRoom(t);
+    const a = await joinRoom(t.play, room.code, { name: 'A' });
+    assert.equal((await api(t, room.code, a.token, 'dict/has', { word: 'ゴリラ' })).json.has, true);
+    assert.equal((await api(t, room.code, a.token, 'dict/question', { difficulty: 'EASY' })).json.char, 'さ');
+    assert.equal((await api(t, room.code, a.token, 'dict/check', { word: 'さくら', length: 3, position: 0, char: 'さ' })).json.ok, true);
+    a.ws.close();
+  } finally {
+    await t.close();
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
@@ -127,9 +165,11 @@ const REAL_DICT = process.env.YOZAKURA_DICT || 'C:\\Users\\izumi shota\\source\\
 test('real Yozakura dictionary (skipped when absent)', { skip: !fs.existsSync(REAL_DICT) && 'dictionary.sqlite not found' }, async () => {
   const d = createDictionary(REAL_DICT);
   try {
-    assert.equal(await d.available(), true, 'layout detected: ' + JSON.stringify(d.layout));
-    const q = await d.question(1);
-    assert.equal(q.ok, true);
-    assert.equal((await d.has(q.reading || q.word)).has, true);
+    assert.equal(await d.available(), true);
+    assert.ok((await d.info()).words > 1000);
+    const q = await d.question('NORMAL');
+    assert.equal(q.ok, true, JSON.stringify(q));
+    assert.equal((await d.has(q.answer)).has, true);
+    assert.equal((await d.check({ word: q.answer, length: q.length, position: q.position, char: q.char })).ok, true);
   } finally { d.close(); }
 });

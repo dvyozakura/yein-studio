@@ -24,8 +24,9 @@ Yein.connect().then((y) => {
     y.on('action', (a) => { if (a.name === 'bump') y.setState({ count: ++n }); });
   }
   // the game must not be able to read the portal's storage
-  let leaked = 'no';
-  try { leaked = String(localStorage.length); } catch (e) { leaked = 'blocked'; }
+  // (the SDK replaces the blocked localStorage with a per-game shim; the portal's keys are not visible)
+  let leaked = 'isolated';
+  try { for (let i = 0; i < localStorage.length; i++) if (!/^e2e/.test(localStorage.key(i))) leaked = 'leaked:' + localStorage.key(i); } catch (e) { leaked = 'blocked'; }
   document.body.dataset.storage = leaked;
 });
 </script></body></html>`;
@@ -108,31 +109,32 @@ export default async function ({ pw, log }) {
     const gp = await guestCtx.newPage();
     await hp.goto(`${playUrl}/r/${code}`);
     await hp.fill('#name', 'ホスト');
-    await hp.click('#join-form button');
+    await hp.click('#joinForm button');
     await hp.waitForSelector('#lobby:not([hidden])');
+    assert.ok(await hp.$('#qr img'), 'room QR is shown');
     await gp.goto(`${playUrl}/r/${code}?name=ゲスト`);
     await gp.waitForSelector('#lobby:not([hidden])');
-    await hp.waitForFunction(() => document.querySelectorAll('#players li').length === 2);
-    assert.equal(await gp.isVisible('#start'), false, 'guest has no start button');
+    await hp.waitForFunction(() => document.querySelectorAll('#players .chip').length === 2);
+    assert.equal(await gp.isDisabled('#start'), true, 'guest cannot start');
     await hp.click('#start');
-    const hf = hp.frameLocator('#game iframe');
-    const gf = gp.frameLocator('#game iframe');
+    const hf = hp.frameLocator('#frame');
+    const gf = gp.frameLocator('#frame');
     await hf.locator('#who').filter({ hasText: 'host' }).waitFor();
     await gf.locator('#who').filter({ hasText: 'guest' }).waitFor();
-    const sandbox = await hp.getAttribute('#game iframe', 'sandbox');
+    const sandbox = await hp.getAttribute('#frame', 'sandbox');
     assert.equal(sandbox, 'allow-scripts');
     await hf.locator('#go').click();
     await gf.locator('#state').filter({ hasText: 'count=1' }).waitFor();
     await hf.locator('#go').click();
     await gf.locator('#state').filter({ hasText: 'count=2' }).waitFor();
     const storage = await gf.locator('body').getAttribute('data-storage');
-    assert.equal(storage, 'blocked', 'sandboxed game cannot use the portal storage');
+    assert.equal(storage, 'isolated', 'sandboxed game cannot see the portal storage');
     log('host state relayed to guest inside sandboxed iframes');
 
     // reload the guest: same identity comes back (secret token in localStorage)
     await gp.reload();
     await gf.locator('#state').filter({ hasText: 'count=2' }).waitFor({ timeout: 10000 });
-    assert.equal(await hp.evaluate(() => document.querySelectorAll('#players li').length), 2, 'no duplicate player after reload');
+    assert.equal(await hp.evaluate(() => document.querySelectorAll('#players .chip').length), 2, 'no duplicate player after reload');
     log('guest reload reconnects as the same player and restores state');
   } finally {
     await browser.close();

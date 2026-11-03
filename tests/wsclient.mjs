@@ -83,7 +83,7 @@ class Client {
   }
   /** Wait for the next message matching pred (searching already-received ones first, consuming it). */
   next(pred = () => true, timeout = 3000) {
-    const p = typeof pred === 'string' ? (m) => m && m.t === pred : pred;
+    const p = typeof pred === 'string' ? (m) => m && m.type === pred : pred;
     return new Promise((resolve, reject) => {
       const check = () => {
         const i = this.messages.findIndex(p);
@@ -112,11 +112,16 @@ class Client {
   close() { try { this._frame(8, Buffer.from([0x03, 0xe8])); this.socket.end(); } catch {} }
 }
 
-/** Join a room; returns {ws, id, token, room}. */
-export async function joinRoom(base, code, { name = 'P', token, origin } = {}) {
-  const ws = await wsConnect(base, { origin });
-  ws.send({ t: 'join', code, name, token });
-  const m = await ws.next((x) => x.t === 'welcome' || x.t === 'error');
-  if (m.t === 'error') { ws.close(); const e = new Error(m.error); e.code = m.error; throw e; }
-  return { ws, id: m.you.id, token: m.you.token || token, room: m.room };
+/** Join a room (production protocol); returns {ws, id, token, room, seed}. */
+export async function joinRoom(base, code, { name = 'P', token, origin, path } = {}) {
+  const ws = await wsConnect(base, { origin, path });
+  ws.send({ type: 'join', code, name, token });
+  const m = await ws.next((x) => x.type === 'joined' || x.type === 'error');
+  if (m.type === 'error') { ws.close(); const e = new Error(m.error); e.code = m.error; throw e; }
+  return { ws, id: m.playerId, token: m.token || token, room: m.room, seed: m.seed };
+}
+
+/** Wait until nothing matching pred arrives for ms (returns true if nothing came). */
+export async function quiet(ws, pred, ms = 300) {
+  try { await ws.next(pred, ms); return false; } catch { return true; }
 }

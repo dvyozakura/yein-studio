@@ -55,7 +55,22 @@
 - 一時公開のトークンは 32 バイト(base64url 43 文字)。部屋は `/p/<token>` を開いたとき無ければ作り直す。
 - 部屋ページの `?name=` で名前入力を省略、`?slot=` で同じブラウザ内の別プレイヤー(Studio の並べプレビュー用)。
 
+- **(2026-11-04 セッション2 で変更)部屋の仕組みは本番 `server.js` のコピーに置き換えた。** 上の play-dev の項目のうち次は本番の動きに合わせて変わった:
+  - WS のメッセージは本番と同じ `type` 形式(自作の `t: 'welcome'/'started'/...` 形式は廃止)。
+  - ホスト交代は本番どおり「ロビー中に切断・退出したら、接続中で一番古い人へ」(2 分待ちは廃止)。ゲーム中の切断は再接続を待つ。
+  - 1 人が複数タブで入っても同じ人(本番どおり。`replaced` で古い方を切る動きは廃止)。
+  - 連打は本番どおりトークンバケットで捨てる(最初の 1 回だけ `error: rate`)。切断(1008)はしない。瞬間の上限は本番の 180 ではなく仕様の 60。
+  - state の上限超えは本番どおり `error: state_too_big`。参加者が state を送っても黙って無視(本番どおり)。
+  - minPlayers / maxPlayers は本番どおり `start` で確認する。
+  - seed は部屋を作ったときにも決め(共通API の seed をロビーでも返せるように)、`start` で振り直す。`room` メッセージにも載せる。
+  - 全員が leave しても部屋は消さない(サーバーが作った部屋なので。idle 1 時間で消える)。
+  - 本番の room.html の QR は cdnjs の qrcodejs だが、play-dev は外部 CDN を使わないので `/qr/<コード>`(`shared/qr.mjs` の SVG)にした。
+  - 部屋ページの script は CSP(`script-src 'self'`)のため `room.js` に分けた。中身は本番の script のコピー。
+- Studio のテンプレは本番の `game-base.css` に合わせて `.screen.on` で画面を切り替える。
+
 ### 共通API
+- 辞書は本番 `games/yozakura/server.mjs` と同じテーブル(`words(reading,surface,length)` / `prompts(length,position,char,answer,candidates)` / `metadata`)を読む。
+  難易度は夜桜と同じ名前(EASY / NORMAL / HARD / EXTRA / MISERABLE / ENDGAME)、出題は candidates 30 以上。列の自動判定は廃止。
 - `/api/common/<path>` は GET(クエリ)/POST(JSON)両方。`X-Room-Code` + `X-Player-Token` で部屋メンバー確認。1 人 20 回/秒。
 - KV: キー 100 文字まで、合計(キー + JSON 値のバイト数)64KB。`value: null` で削除。
 

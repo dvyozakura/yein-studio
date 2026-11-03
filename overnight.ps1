@@ -6,8 +6,25 @@ param(
     [double]$Hours = 8,
     [int]$PauseSec = 30,
     [int]$MaxCallMin = 180,
-    [string]$WatchProc = "node"
+    [string]$WatchProc = "node",
+    [switch]$UseApi   # start on API billing right away (needs user env var YEIN_DEV_API_KEY)
 )
+
+# Billing fallback: when the subscription usage limit is hit, switch to API-key billing.
+# Set the key once as a USER environment variable (never in this repo):
+#   [Environment]::SetEnvironmentVariable("YEIN_DEV_API_KEY", "sk-ant-...", "User")
+# Then either pass -UseApi, press A while running, or let the auto-detect switch when a call fails on a limit.
+$apiMode = $false
+function Enable-Api {
+    if ($script:apiMode) { return $true }
+    $key = [Environment]::GetEnvironmentVariable("YEIN_DEV_API_KEY", "User")
+    if (-not $key) { $key = $env:YEIN_DEV_API_KEY }
+    if (-not $key) { $script:lastNote = "no YEIN_DEV_API_KEY set; cannot switch to API"; return $false }
+    $env:ANTHROPIC_API_KEY = $key
+    $script:apiMode = $true
+    Add-Content -Path Logs\overnight.log -Value ("===== switched to API billing at {0:yyyy-MM-dd HH:mm:ss}" -f (Get-Date)) -Encoding UTF8
+    return $true
+}
 
 Set-Location -LiteralPath $PSScriptRoot
 
@@ -22,6 +39,7 @@ $next  = "Continue. Re-read Docs/NEXT_SESSION.md and resume from the next unfini
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 New-Item -ItemType Directory -Force Logs | Out-Null
 New-Item -ItemType Directory -Force Docs | Out-Null
+if ($UseApi) { Enable-Api | Out-Null }
 
 $claudeExe = (Get-Command claude -ErrorAction SilentlyContinue).Source
 if (-not $claudeExe) { Write-Host "claude was not found in PATH. Install: irm https://claude.ai/install.ps1 | iex" -ForegroundColor Red; exit 1 }
@@ -76,8 +94,8 @@ if (-not (Test-Path .claude\settings.json)) {
 
 function Start-Call {
     $script:call++
-    # The prompt must come right after -p; --add-dir takes a list, so it goes last.
-    if ($script:call -eq 1) { $argStr = "-p `"$first`" $common" } else { $argStr = "-p --continue `"$next`" $common" }
+    # --add-dir takes a list of dirs, so it goes FIRST and -p ends it; the prompt is the last argument.
+    if ($script:call -eq 1) { $argStr = "$common -p `"$first`"" } else { $argStr = "$common -p --continue `"$next`"" }
     $script:callLog = "Logs\call_{0:D3}.log" -f $script:call
     $script:proc = Start-Process -FilePath $claudeExe -ArgumentList $argStr -WindowStyle Hidden -PassThru `
         -RedirectStandardOutput $script:callLog -RedirectStandardError ($script:callLog + ".err")
@@ -122,7 +140,8 @@ function Show-Screen {
     $pub = Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -in 1001,1002 }
     Write-Host ""
     Write-Host ("Claude running: {0}   {1} processes: {2}   public ports 1001/1002 listening: {3}" -f [bool]($script:proc -and -not $script:proc.HasExited), $WatchProc, @($w).Count, [bool]$pub)
-    Write-Host "(Enter: refresh / S: stop after this call / K: kill call and stop / Q: quit)" -ForegroundColor DarkGray
+    Write-Host ("Billing: {0}" -f $(if ($script:apiMode) { "API key (credits)" } else { "subscription (auto-switches to API on usage limit; A = switch now)" }))
+    Write-Host "(Enter: refresh / S: stop after this call / K: kill call and stop / A: use API key / Q: quit)" -ForegroundColor DarkGray
 }
 
 try {
@@ -131,9 +150,17 @@ try {
         if ($proc) {
             if ($proc.HasExited) {
                 Save-CallLog "done"
+                $short = ($now - $callStart).TotalSeconds -lt 120
                 $proc = $null
                 $nextAt = $now.AddSeconds($PauseSec)
                 $lastNote = "call #$call ended at {0:HH:mm:ss}" -f $now
+                if ($short -and -not $apiMode) {
+                    $txt = ""
+                    foreach ($f in @($callLog, ($callLog + ".err"))) { if (Test-Path $f) { $txt += (Get-Content $f -Raw -ErrorAction SilentlyContinue) } }
+                    if ($txt -match "usage limit|rate limit|rate_limit|limit reached|hit your limit|out of extra usage") {
+                        if (Enable-Api) { $lastNote = "usage limit hit -> switched to API billing" }
+                    }
+                }
             } elseif (($now - $callStart).TotalMinutes -gt $MaxCallMin) {
                 Kill-Call; Save-CallLog "killed (over $MaxCallMin min)"
                 $proc = $null
@@ -156,6 +183,7 @@ try {
                 if ($k.Key -eq "S") { $stopAfter = -not $stopAfter; break }
                 if ($k.Key -eq "K") { Kill-Call; if ($proc) { Save-CallLog "killed by user" }; $proc = $null; $stopAfter = $true; break }
                 if ($k.Key -eq "Q") { throw "quit" }
+                if ($k.Key -eq "A") { if (Enable-Api) { $lastNote = "switched to API billing by user (applies from the next call)" }; break }
             }
             if ($proc -and $proc.HasExited) { break }
             Start-Sleep -Milliseconds 100; $t++
