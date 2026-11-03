@@ -10,7 +10,7 @@ export async function launchStudio(pw, root, env = {}) {
   const studioDir = path.join(root, 'studio');
   const electronPath = createRequire(path.join(studioDir, 'package.json'))('electron');
   if (typeof electronPath !== 'string' || !fs.existsSync(electronPath)) throw new Error('electron binary missing (node studio/node_modules/electron/install.js)');
-  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'yein-studio-ud-'));
+  const userData = env.YEIN_STUDIO_USERDATA || fs.mkdtempSync(path.join(os.tmpdir(), 'yein-studio-ud-'));
   const app = await pw._electron.launch({
     executablePath: electronPath,
     args: [studioDir],
