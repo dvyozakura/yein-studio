@@ -1,1 +1,1 @@
-{"phase":"夜間セッション2: yein Studio","done":8,"total":10,"current":"8. インストーラーと自動アップデート","detail":"項目6・7完了: ログイン→一時公開→提出の結合テスト、AI 書き出しが通った"}
+{"phase":"夜間セッション2: yein Studio","done":10,"total":10,"current":"完了","detail":"全項目完了: lint / test 87 / smoke / check-ports / e2e 4 / e2e --studio 8 すべて通過、インストーラー作成済み"}

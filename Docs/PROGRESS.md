@@ -1,5 +1,39 @@
 # PROGRESS(先頭が最新)
 
+## 2026-11-04 夜間セッション2: yein Studio(項目 0〜9 完了)
+
+### やったこと(項目1〜9)
+Studio の本体コードはセッション1で書いてあったので、今回は**項目ごとに Electron を実際に起動するテストを書き、動かなかったところを直した**。
+1. **雛形**: Electron 起動テスト(タイトル、contextIsolation / sandbox / nodeIntegration なし、window.open と外部遷移のブロック)
+2. **エディタ**: Monaco がローカルの `node_modules` から読まれる、ファイルツリー、新しいファイル → 入力 → Ctrl+S / 保存ボタンでディスクに書かれる、`Yein.` で補完(`connect` など)が出る
+3. **並べプレビュー**: 内蔵サーバー(127.0.0.1・ランダムポート・ランダムトークン、トークン無しは 403)で 4 人並べ、ホストの state が 3 人に届く。
+   **直したバグ**: ゲームの iframe が真っ白だった。CSP の `frame-ancestors` は祖先すべて(部屋ページと Studio の file:// 画面)と照合されるので、Studio の内蔵サーバーだけ `file:` を追加(play-dev の CSP は変えていない。DECISIONS)
+4. **テンプレ 3 種**: 画面の「新規作成」から 3 つとも作成 → 提出前チェック OK → 3 人のプレビューで state が流れる
+5. **提出前チェック**: 違反 11 種(server.mjs、.exe、.bat、name なし、壊れた game.json、game.json なし、index.html なし、外部 URL、SDK 未使用、zip 10MB 超、1 ファイル 10MB 超)が理由つきで出て、**提出ボタンが無効になる**ように直した(前は無効にならなかった)。保存すると再び押せる(提出時にもう一度チェックする)
+6. **ログイン・提出・一時公開**: セッション1のサーバーを DEV_MAIL=1・ランダムポートで起動し、Studio の接続先を差し替えて、メール + 6 桁コード(間違いコードは拒否)→ トークンは safeStorage で暗号化保存 → スマホで試す(QR + play-dev の URL)→ ルール同意して提出 → Web の一覧に出る・管理者に通知。再起動してもログインのまま、Web でトークンを消すと Studio はログアウト表示
+7. **AI 用の書き出し**: ボタン → クリップボードに SKILL.md + 全テキストファイル(テストはクリップボードを元に戻す)。`shared/SKILL.md` が本番 SKILL.md と一致することのテスト
+8. **インストーラー**: `npm run dist --prefix studio` で `studio/dist/yein-Studio-Setup-0.1.0.exe`(約 120MB、署名なし、NSIS)ができた。Defender には止められなかった。
+   パッケージ版(`dist/win-unpacked`)を起動するテストも追加(asar から Monaco・共有コードを読み、プレビューとチェックが動く)。
+   自動アップデートは接続先を `https://dev.yein.jp/download/update/` に固定(setFeedURL、ダウングレードなし。sha512 は electron-updater が確認。electron-builder の sha512 と自前計算が一致することを確認)。
+   `Tools/release.mjs`(ビルド → `releases/` にコピー → `latest.json`(履歴つき)・`latest.yml`)と `Docs/RELEASE.md`
+
+### テスト結果(最後に全部実行)
+| コマンド | 結果 |
+|---|---|
+| `node Tools/lint.mjs` | 91 ファイル、問題 0 |
+| `node Tools/test.mjs` | **87 / 87 pass**(skip 0) |
+| `node Tools/smoke.mjs` | 全ステップ OK |
+| `node Tools/check-ports.mjs` | OK(1111 などは別プロセス) |
+| `node Tools/e2e.mjs` | 4 / 4 pass |
+| `node Tools/e2e.mjs --studio` | **8 / 8 pass**(account / ai / check / editor / launch / packaged / preview / templates) |
+
+### 人が確認すること
+- [ ] `studio/dist/yein-Studio-Setup-0.1.0.exe` を実際にインストールして、画面で触ってみる(テストはウィンドウを隠して動かしている。特に並べプレビューのクリック — 下の注意)
+- [ ] 公開してよければ `node Tools/release.mjs --no-build --notes "最初の版"` で `releases/` に置く(**今回は置いていない**。置くと start.bat 起動中の dev.yein.jp/download に出るため)
+- [ ] アプリのアイコンが未設定(Electron の既定アイコン)。`studio/build/icon.ico` を用意すると electron-builder が使う
+- [ ] 注意: テスト中は、隠したウィンドウの中の別オリジン iframe にマウス入力が届かないので、入れ子のボタンは DOM の click で押している。実際の画面でマウスで押せるかは人の確認が必要
+- [ ] 前回からの持ち越し: PORTAL_PATCH を本番に入れるか、alert/confirm を使うゲームの扱い(下のセッション2 項目0 の欄)
+
 ## 2026-11-04 夜間セッション2 項目0: セッション1の検証と本番との突き合わせ(完了)
 
 ### セッション1 検証結果
