@@ -520,3 +520,35 @@ details.more[open] { display: grid; gap: 10px; }
 .callout.update { border-color: var(--accent); margin-bottom: 16px; }
 .callout.update p { margin: 0; color: var(--ink-2); }
 .callout.update .row { display: flex; gap: 8px; }
+
+/* 右クリックのメニュー・小さな窓・一覧の「⋯」 */
+.menu.ctx { z-index: 60; min-width: 190px; }
+.menu-item.danger { color: var(--danger); }
+.menu-item.danger svg.i { color: var(--danger); }
+.btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn.danger.quiet { background: none; border-color: transparent; color: var(--danger); }
+.btn.danger.quiet:hover { background: var(--danger-soft); }
+.pitem { position: relative; }
+.pitem .prow { padding-right: 52px; }
+.pitem .pmore { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); z-index: 1; width: 30px; height: 30px; font-size: 18px; line-height: 1; opacity: .55; }
+.pitem:hover .pmore, .pitem .pmore:focus-visible { opacity: 1; }
+.pitem .prow .go { display: none; }
+dialog.dlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); overflow: auto; }
+dialog.dlg::backdrop { background: rgba(30, 16, 22, .45); }
+.dlg-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px 0; }
+.dlg-head h2 { margin: 0; font-size: 16px; }
+.dlg-body { display: grid; gap: 14px; padding: 14px 18px 18px; font-size: 13px; line-height: 1.7; }
+.dlg-body p { margin: 0; }
+.dlg-body .row { display: flex; }
+.dlg-foot { display: flex; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 4px; }
+
+/* アイコン（絵文字 + 画像） */
+.tile.has-img, .tile.small.has-img { background: none; border: 0; padding: 0; overflow: hidden; }
+.tile img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.tile.big { width: 64px; height: 64px; font-size: 34px; }
+.icon-btn { padding: 0; overflow: hidden; display: grid; place-items: center; }
+.icon-ed { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: start; padding: 10px; border: 1px dashed var(--line-2); border-radius: var(--r); }
+.icon-ed.drop { border-color: var(--accent); background: var(--accent-soft); }
+.icon-ed-main { display: grid; gap: 8px; min-width: 0; }
+.icon-ed .hint { font-size: 12px; color: var(--ink-2); line-height: 1.6; margin: 0; }
+.icon-emoji { width: 72px; text-align: center; font-size: 20px; }

@@ -1,5 +1,5 @@
 {
-  "version": "0.2.0",
-  "notes": "見本4つ（ハイ&ロー・王様ゲーム・エイトルール・ブラフ）、スマホで試す、投稿、Mac 用の配る形、更新の知らせ",
+  "version": "0.3.0",
+  "notes": "Node.js なしで動くようになりました（yein-hub.exe ひとつ）。アプリの窓、プロジェクト一覧からの設定と削除、アイコンの画像、タグの追加",
   "url": "https://github.com/dvyozakura/yein-studio"
 }

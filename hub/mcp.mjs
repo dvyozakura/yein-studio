@@ -16,7 +16,7 @@ import { cleanDoc, defaultDoc, renderRule, BLOCK_TYPES } from "./lib/rule.mjs";
 import { ensureAssets } from "./tools/make-assets.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 const WRITABLE = ["html", "js", "css", "json", "txt", "md", "svg"];
 const MAX_WRITE = 1024 * 1024, MAX_READ = 512 * 1024;
 const PACKS = { cards: "トランプ（52枚・ジョーカー2枚・裏面3色）と cards.js / cards.css", dice: "サイコロ（d1〜d6）", chips: "チップ（1・5・10・50・100・500）" };

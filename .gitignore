@@ -42,3 +42,11 @@ hub/assets/
 /releases/
 /start.bat
 /.env.example
+
+# Hub の本体（bash hub/go/build.sh で作る。git には入れず、開発ポータルの zip で配る）
+/yein-hub.exe
+
+# Hub を作るときの途中のもの（bash hub/go/build.sh が作る）
+/hub/go/web/
+/hub/go/bin/
+/hub/go/*.syso

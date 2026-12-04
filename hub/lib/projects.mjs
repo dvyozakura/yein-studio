@@ -240,5 +240,23 @@ export function createProjects({ home }) {
     return () => { clearTimeout(timer); try { w?.close(); } catch {} };
   }
 
-  return { home, list, detail, summary, readGame, updateGame, create, resolveFile, watch, dirOf, problems, limitOf, getEngine, setEngine, rebuildEngine, createEntry, readText, writeText, renameEntry, removeEntry, files: (id) => [...walk(id)], writeAtomic, exists: (id) => ID_RE.test(id) && !!readGame(id) };
+  // プロジェクトを消す。フォルダは、置き場の中の「.trash」へ動かす（まちがえても、そこから戻せる）
+  function trash(id) {
+    if (!ID_RE.test(id) || !fs.existsSync(path.join(dirOf(id), "game.json")) && !fs.existsSync(dirOf(id))) return { ok: false, error: "プロジェクトが見つかりません" };
+    const bin = path.join(home, ".trash"); fs.mkdirSync(bin, { recursive: true });
+    const d = new Date(), p2 = (n) => String(n).padStart(2, "0");
+    let name = `${id}-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`, n = 1;
+    while (fs.existsSync(path.join(bin, name))) name = name.replace(/(-\d+)?$/, "") + "-" + ++n;
+    try { fs.renameSync(dirOf(id), path.join(bin, name)); }
+    catch (e) { return { ok: false, error: e.code === "EBUSY" || e.code === "EPERM" || e.code === "EACCES" ? "フォルダを、ほかのソフトが使っています。エディタやエクスプローラーを閉じてから、もう一度ためしてください" : "消せませんでした" }; }
+    return { ok: true, movedTo: path.join(bin, name), trash: bin };
+  }
+  // game.json の iconImage（アプリアイコンの画像の場所）を書く・外す
+  function setIconImage(id, value) {
+    const g = readGame(id); if (!g) return { ok: false, error: "game.json を読めません" };
+    if (value) g.iconImage = value; else delete g.iconImage;
+    writeAtomic(path.join(dirOf(id), "game.json"), JSON.stringify(g, null, 2) + "\n");
+    return { ok: true, iconImage: value || null };
+  }
+  return { home, trash, setIconImage, list, detail, summary, readGame, updateGame, create, resolveFile, watch, dirOf, problems, limitOf, getEngine, setEngine, rebuildEngine, createEntry, readText, writeText, renameEntry, removeEntry, files: (id) => [...walk(id)], writeAtomic, exists: (id) => ID_RE.test(id) && !!readGame(id) };
 }

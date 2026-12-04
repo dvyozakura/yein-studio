@@ -16,8 +16,8 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { unzip } from "../hub/lib/zip.mjs";
-import { checkProject, LIMITS as CHECK_LIMITS } from "../hub/lib/checks.mjs";
+import { unzip } from "./lib/zip.mjs";
+import { checkProject, LIMITS as CHECK_LIMITS } from "./lib/checks.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const VERSION = "0.1.0";
@@ -245,7 +245,7 @@ export async function startDepot({ port = process.env.PORT_DEV ?? 1001, dataDir 
   const hubBox = () => {
     let meta = null; try { meta = JSON.parse(fs.readFileSync(path.join(dataDir, "downloads", "yein-hub.json"), "utf8")); } catch {}
     if (!meta || !fs.existsSync(path.join(dataDir, "downloads", "yein-hub-win-x64.zip"))) return "<p>yein Hub は、いま準備中です。使えるようになったら、ここから受け取れるようにします。</p>";
-    return `<p>yein のゲームを作るための道具です。Windows 用（Node.js を入れなくても動きます）。</p><p><a class="dl" href="/download/yein-hub-win-x64.zip">yein Hub ${escHtml(meta.version)} を受け取る（${(Number(meta.bytes) / 1024 / 1024).toFixed(0)}MB）</a></p><p>zip を全部ひらいて、「start-hub.bat」をダブルクリックします。</p>${fs.existsSync(path.join(dataDir, "downloads", "yein-hub-mac.zip")) ? `<p><a href="/download/yein-hub-mac.zip">Mac 用はこちら</a>（zip をひらいて、「start-hub.command」を右クリック →「開く」）</p>` : ""}`;
+    return `<p>yein のゲームを作るための道具です。Windows 用（ほかに入れるものはありません）。</p><p><a class="dl" href="/download/yein-hub-win-x64.zip">yein Hub ${escHtml(meta.version)} を受け取る（${(Number(meta.bytes) / 1024 / 1024).toFixed(0)}MB）</a></p><p>zip を全部ひらいて、「yein-hub.exe」をダブルクリックします。</p>${fs.existsSync(path.join(dataDir, "downloads", "yein-hub-mac.zip")) ? `<p><a href="/download/yein-hub-mac.zip">Mac 用はこちら</a>（zip をひらいて、「start-hub.command」を右クリック →「開く」）</p>` : ""}`;
   };
   const server = http.createServer(async (req, res) => {
     try {

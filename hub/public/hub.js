@@ -115,6 +115,203 @@ const helpMenu = () => ({ label: "ヘルプ", items: [
 ] });
 let update = null; // 新しい版の知らせ（/api/update の返事）
 
+// yein Hub を終わる（アプリの窓ごと閉じる。ブラウザで開いているときは、終わったことを出す）
+async function quitHub() {
+  const r = await api("POST", "/quit");
+  if (!r.ok) { toast(r.error || "終われませんでした", true); return; }
+  document.body.textContent = "";
+  document.body.append(h("div", { class: "problem", style: "margin:20vh auto;max-width:420px;text-align:center" }, h("h1", {}, "yein Hub を終わりました"), h("p", {}, "この窓は、閉じてかまいません。")));
+  try { window.close(); } catch {}
+}
+const quitItem = () => ({ label: "yein Hub を終わる", run: quitHub, disabled: () => !hub.canQuit });
+
+// ---------- 右クリックのメニュー ----------
+// items: [{ label, run, danger, disabled } | { sep: true }]。押した場所に出す。外を押す・Esc で閉じる
+let ctx = null;
+function closeCtx() { if (!ctx) return; ctx.remove(); ctx = null; }
+function openCtx(e, items) {
+  e.preventDefault(); e.stopPropagation(); closeCtx(); closeMenu(false); closePop();
+  const menu = h("div", { class: "menu ctx", role: "menu" });
+  for (const it of items.filter(Boolean)) {
+    if (it.sep) { menu.append(h("div", { class: "menu-sep", role: "separator" })); continue; }
+    const b = h("button", { class: "menu-item" + (it.danger ? " danger" : ""), type: "button", role: "menuitem", disabled: !!it.disabled, tabindex: "-1" }, h("span", {}, it.icon ? icon(it.icon) : null), h("span", {}, it.label), h("span", {}));
+    b.addEventListener("click", () => { closeCtx(); it.run?.(); });
+    menu.append(b);
+  }
+  document.body.append(menu); ctx = menu;
+  const r = menu.getBoundingClientRect();
+  const x = e.clientX || e.target.getBoundingClientRect?.().right || 0, y = e.clientY || e.target.getBoundingClientRect?.().bottom || 0;
+  menu.style.left = Math.max(6, Math.min(x, innerWidth - r.width - 6)) + "px";
+  menu.style.top = Math.max(6, Math.min(y, innerHeight - r.height - 6)) + "px";
+  menu.querySelector("button:not(:disabled)")?.focus();
+  menu.addEventListener("keydown", (ev) => {
+    const list = [...menu.querySelectorAll("button:not(:disabled)")], i = list.indexOf(document.activeElement);
+    if (ev.key === "Escape") { ev.preventDefault(); closeCtx(); }
+    else if (ev.key === "ArrowDown") { ev.preventDefault(); list[(i + 1) % list.length]?.focus(); }
+    else if (ev.key === "ArrowUp") { ev.preventDefault(); list[(i - 1 + list.length) % list.length]?.focus(); }
+  });
+}
+document.addEventListener("pointerdown", (e) => { if (ctx && !ctx.contains(e.target)) closeCtx(); }, true);
+window.addEventListener("blur", closeCtx); window.addEventListener("resize", closeCtx);
+// Hub の画面では、ブラウザの右クリックのメニューは出さない（文字を入れる所だけは、コピーや貼り付けのために残す）
+document.addEventListener("contextmenu", (e) => { if (e.defaultPrevented) return; const t = e.target; if (t.closest && t.closest("input, textarea, [contenteditable], .code-area")) return; if (String(getSelection?.() || "").trim()) return; e.preventDefault(); });
+
+// ---------- アイコン（絵文字を貼り付ける + アプリアイコンの画像を付ける）----------
+const ICON_PATH = /^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\.(png|jpe?g|webp|svg|gif)$/i;
+const iconUrl = (g) => (g && g.id && typeof g.iconImage === "string" && ICON_PATH.test(g.iconImage) ? `/games/${g.id}/${g.iconImage}?v=${g.iconVer || g.mtime || 0}` : null);
+// アイコンを出す（画像があれば画像、無ければ絵文字）
+function iconNode(g, cls = "tile") {
+  const url = g.iconPreview || iconUrl(g);
+  const el = h("span", { class: cls + (url ? " has-img" : ""), "aria-hidden": "true" });
+  if (url) { const img = h("img", { src: url, alt: "", draggable: "false" }); img.onerror = () => { el.classList.remove("has-img"); el.textContent = g.icon || "🎲"; }; el.append(img); } else el.textContent = g.icon || "🎲";
+  return el;
+}
+// 選んだ画像を、まん中で正方形に切って 512px の PNG にする
+async function squareIcon(file) {
+  if (!file || !/^image\/(png|jpeg|webp|gif|svg\+xml)$/.test(file.type)) throw new Error("画像（png・jpg・webp・gif・svg）を選んでください");
+  if (file.size > 20 * 1024 * 1024) throw new Error("画像が大きすぎます");
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.decoding = "async"; img.src = url; await img.decode();
+    const w = img.naturalWidth || 512, hh = img.naturalHeight || 512, side = Math.min(w, hh), out = Math.min(512, Math.max(64, side));
+    const cv = document.createElement("canvas"); cv.width = out; cv.height = out;
+    cv.getContext("2d").drawImage(img, (w - side) / 2, (hh - side) / 2, side, side, 0, 0, out, out);
+    return await new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error("画像を読めませんでした"))), "image/png"));
+  } catch (e) { throw new Error(e.message && /選んで|大きすぎ/.test(e.message) ? e.message : "画像を読めませんでした"); }
+  finally { URL.revokeObjectURL(url); }
+}
+// アイコンを決める部品。g = { id?, icon, iconImage?, iconPreview? }
+//   onEmoji(文字)          … 絵文字が変わった
+//   onImage(blob | null)   … 画像を付けた / 外した（返り値の Promise が終わるまで待つ）
+function iconEditor(g, { onEmoji, onImage, inputId = "ic-emoji" }) {
+  const box = h("div", { class: "icon-ed" });
+  const err = h("p", { class: "err", role: "alert", hidden: true });
+  const file = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp,image/gif,image/svg+xml", hidden: true });
+  const take = async (f) => {
+    err.hidden = true;
+    try { const blob = await squareIcon(f); if (g.iconPreview) URL.revokeObjectURL(g.iconPreview); g.iconPreview = URL.createObjectURL(blob); await onImage(blob); }
+    catch (e) { err.textContent = e.message || "画像を付けられませんでした"; err.hidden = false; }
+    draw();
+  };
+  file.onchange = () => { const f = file.files[0]; file.value = ""; if (f) take(f); };
+  const emoji = h("input", { class: "input icon-emoji", id: inputId, maxlength: "16", value: g.icon || "", placeholder: "🎲", autocomplete: "off", "aria-label": "絵文字" });
+  emoji.oninput = () => { const v = [...emoji.value.trim()].slice(0, 4).join(""); if (v) { g.icon = v; onEmoji(v); drawTile(); } };
+  emoji.onpaste = (e) => { const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith("image/")); if (f) { e.preventDefault(); take(f); } };
+  const tileBox = h("span", {});
+  const drawTile = () => tileBox.replaceChildren(iconNode(g, "tile big"));
+  const acts = h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" });
+  function draw() {
+    drawTile();
+    const has = !!(g.iconPreview || iconUrl(g));
+    acts.replaceChildren(...[
+      h("button", { class: "btn", type: "button", onclick: () => file.click() }, has ? "画像を変える" : "画像を付ける"),
+      has ? h("button", { class: "btn quiet", type: "button", onclick: async () => { if (g.iconPreview) { URL.revokeObjectURL(g.iconPreview); g.iconPreview = null; } g.iconImage = null; await onImage(null); draw(); } }, "画像を外す") : null].filter(Boolean));
+  }
+  box.addEventListener("dragover", (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) { e.preventDefault(); box.classList.add("drop"); } });
+  box.addEventListener("dragleave", () => box.classList.remove("drop"));
+  box.addEventListener("drop", (e) => { box.classList.remove("drop"); const f = [...(e.dataTransfer?.files || [])].find((x) => x.type.startsWith("image/")); if (f) { e.preventDefault(); take(f); } });
+  draw();
+  box.append(tileBox, h("div", { class: "icon-ed-main" },
+    h("div", { class: "row", style: "gap:8px;align-items:center;flex-wrap:wrap" }, h("label", { for: inputId, class: "hint" }, "絵文字"), emoji, acts),
+    h("p", { class: "hint" }, "絵文字は、貼り付けるか、キーボードで入れます（Windows は「Windows キー + .」）。アプリアイコンの画像は、選ぶ・ここにドラッグする・貼り付ける、のどれでも付けられます（正方形に切って使います）。画像があるときは、yein では画像が出ます。"),
+    err), file);
+  return box;
+}
+// もうあるプロジェクトのアイコンの画像を、保存する / 外す
+async function saveIconImage(g, blob) {
+  if (!blob) { const r = await api("DELETE", `/projects/${g.id}/icon`); if (!r.ok) throw new Error(r.error || "外せませんでした"); g.iconImage = null; return; }
+  const res = await fetch(`/api/projects/${g.id}/icon`, { method: "POST", headers: { "Content-Type": "image/png", "X-Yein-Hub": "1" }, body: blob });
+  const j = await res.json().catch(() => ({ ok: false }));
+  if (!j.ok) throw new Error(j.error || "画像を保存できませんでした");
+  g.iconImage = j.iconImage; g.iconVer = Date.now();
+}
+// ---------- タグ（yein の一覧にあるもの + 自分で足す。3つまで）----------
+function tagEditor(g, onChange) {
+  const box = h("div", { class: "group", style: "gap:8px" });
+  const known = (t) => TAG_GROUPS.some(([, l]) => l.includes(t));
+  const draw = () => {
+    box.textContent = "";
+    const full = g.tags.length >= 3;
+    for (const [title, list] of TAG_GROUPS) box.append(h("div", { class: "field" }, h("span", { class: "hint" }, title), h("div", { class: "tags" }, list.map((t) => { const on = g.tags.includes(t); return h("button", { class: "tag", type: "button", "aria-pressed": String(on), disabled: !on && full, onclick: () => { g.tags = on ? g.tags.filter((x) => x !== t) : [...g.tags, t]; draw(); onChange(); } }, t); }))));
+    const extra = g.tags.filter((t) => !known(t));
+    const input = h("input", { class: "input", style: "width:150px", maxlength: "20", placeholder: "例: 麻雀", "aria-label": "自分で足すタグ", disabled: full });
+    const add = () => { const t = input.value.trim().replace(/^#/, "").slice(0, 20); if (!t || g.tags.includes(t) || g.tags.length >= 3) return; g.tags = [...g.tags, t]; draw(); onChange(); };
+    input.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); add(); } };
+    box.append(h("div", { class: "field" }, h("span", { class: "hint" }, "自分で足す"),
+      h("div", { class: "tags" }, extra.map((t) => h("button", { class: "tag", type: "button", "aria-pressed": "true", title: "押すと外れます", onclick: () => { g.tags = g.tags.filter((x) => x !== t); draw(); onChange(); } }, t)), input, h("button", { class: "btn", type: "button", disabled: full, onclick: add }, "足す"))),
+      full ? h("p", { class: "hint" }, "タグは3つまでです。ほかのものにするときは、付いているタグを押して外します。") : null);
+  };
+  draw();
+  return box;
+}
+
+// ---------- 小さな窓（設定を変える・消す前に確かめる）----------
+function openDialog(title, build) {
+  const dlg = h("dialog", { class: "dlg", "aria-label": title });
+  const close = () => { dlg.close(); dlg.remove(); };
+  dlg.append(h("div", { class: "dlg-head" }, h("h2", {}, title), h("button", { class: "seat-btn light", type: "button", "aria-label": "閉じる", onclick: close }, "×")), build(close));
+  dlg.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) close(); });
+  document.body.append(dlg); dlg.showModal();
+  return { close };
+}
+// プロジェクトを消す（確かめてから）。フォルダは「.trash」に動くので、戻せる
+function deleteProjectDialog(g, done) {
+  openDialog("プロジェクトを消す", (close) => {
+    const err = h("p", { class: "err", role: "alert", hidden: true });
+    const del = h("button", { class: "btn danger", type: "button" }, "消す");
+    del.onclick = async () => {
+      del.disabled = true;
+      const r = await api("DELETE", "/projects/" + g.id);
+      if (!r.ok) { del.disabled = false; err.textContent = r.error || "消せませんでした"; err.hidden = false; return; }
+      close(); toast(`「${g.name}」を消しました（フォルダは、置き場の「.trash」に移してあります）`); done();
+    };
+    return h("div", { class: "dlg-body" },
+      h("p", { style: "display:flex;align-items:center;gap:10px" }, iconNode(g, "tile small"), h("b", {}, g.name), h("code", {}, g.id)),
+      h("p", {}, "このプロジェクトを、一覧から消します。リリースとバックアップも一緒に消えます。"),
+      h("p", { class: "doc-note" }, "フォルダは、すぐには無くなりません。プロジェクトの置き場の中の「.trash」に移します。戻したいときは、そこから置き場に戻してください。"),
+      err,
+      h("div", { class: "dlg-foot" }, h("button", { class: "btn", type: "button", onclick: close }, "やめる"), del));
+  });
+}
+// プロジェクトの設定を変える（一覧から）
+function editProjectDialog(g0, done) {
+  const g = { name: g0.name, description: g0.description || "", icon: g0.icon, minPlayers: g0.minPlayers, maxPlayers: g0.maxPlayers, minutes: g0.minutes || 5, tags: [...(g0.tags || [])], authorName: g0.author?.name || "", authorId: g0.author?.id || "" };
+  openDialog("プロジェクトの設定", (close) => {
+    const err = h("p", { class: "err", role: "alert", hidden: true });
+    const ig = { id: g0.id, icon: g.icon, iconImage: g0.iconImage, mtime: g0.mtime };
+    const iconEd = iconEditor(ig, { inputId: "pe-icon", onEmoji: (v) => { g.icon = v; }, onImage: async (blob) => { await saveIconImage(ig, blob); g0.iconImage = ig.iconImage; changedIcon = true; } });
+    let changedIcon = false;
+    const lo = stepper(g.minPlayers, 1, 16, (v) => { g.minPlayers = v; if (g.maxPlayers < v) { g.maxPlayers = v; hi.set(v); } }, "少ないほうの人数");
+    const hi = stepper(g.maxPlayers, 1, 16, (v) => { g.maxPlayers = v; if (g.minPlayers > v) { g.minPlayers = v; lo.set(v); } }, "多いほうの人数");
+    const mins = stepper(g.minutes, 1, 180, (v) => { g.minutes = v; }, "遊ぶ時間（分）");
+    const tagBox = tagEditor(g, () => {});
+    const save = h("button", { class: "btn primary", type: "button" }, "保存する");
+    save.onclick = async () => {
+      if (!g.name.trim()) { err.textContent = "名前を入れてください"; err.hidden = false; return; }
+      save.disabled = true;
+      const r = await api("PUT", `/projects/${g0.id}/game`, { name: g.name, description: g.description, icon: g.icon, minPlayers: g.minPlayers, maxPlayers: g.maxPlayers, minutes: g.minutes, tags: g.tags, author: { name: g.authorName, id: g.authorId } });
+      save.disabled = false;
+      if (!r.ok) { err.textContent = r.error || "保存できませんでした"; err.hidden = false; return; }
+      close(); toast("設定を保存しました"); done();
+    };
+    return h("div", { class: "dlg-body" },
+      h("div", { class: "field" }, h("label", { for: "pe-name" }, "名前"), h("input", { class: "input", id: "pe-name", maxlength: "60", autocomplete: "off", value: g.name, oninput: (e) => { g.name = e.target.value; } })),
+      h("div", { class: "field" }, h("label", { for: "pe-desc" }, "ひとこと"), h("textarea", { class: "input", id: "pe-desc", rows: "2", maxlength: "200", oninput: (e) => { g.description = e.target.value; } }, g.description)),
+      h("div", { class: "field" }, h("span", { class: "label" }, "アイコン"), iconEd),
+      h("div", { class: "row", style: "gap:18px;flex-wrap:wrap" },
+        h("div", { class: "field" }, h("span", { class: "label" }, "人数"), h("div", { class: "row", style: "gap:6px;align-items:center" }, lo, "〜", hi, "人")),
+        h("div", { class: "field" }, h("span", { class: "label" }, "1回の時間"), h("div", { class: "row", style: "gap:6px;align-items:center" }, "約", mins, "分"))),
+      h("div", { class: "field" }, h("span", { class: "label" }, "タグ（3つまで）"), tagBox),
+      h("div", { class: "row", style: "gap:10px" },
+        h("div", { class: "field", style: "flex:1" }, h("label", { for: "pe-an" }, "作者の名前"), h("input", { class: "input", id: "pe-an", maxlength: "40", value: g.authorName, oninput: (e) => { g.authorName = e.target.value; } })),
+        h("div", { class: "field", style: "flex:1" }, h("label", { for: "pe-ai" }, "yein の ID"), h("input", { class: "input", id: "pe-ai", maxlength: "40", spellcheck: "false", value: g.authorId, oninput: (e) => { g.authorId = e.target.value; } }))),
+      h("p", { class: "doc-note" }, "ID（", h("code", {}, g0.id), "）は、フォルダの名前なので、ここでは変えられません。"),
+      err,
+      h("div", { class: "dlg-foot" }, h("button", { class: "btn danger quiet", type: "button", style: "margin-right:auto", onclick: () => { close(); deleteProjectDialog(g0, done); } }, icon("trash"), "このプロジェクトを消す"), h("button", { class: "btn", type: "button", onclick: () => { close(); if (changedIcon) done(); } }, "やめる"), save));
+  });
+}
+
 // ---------- 行き先 ----------
 let hub = { version: "", home: "", templates: [], settings: {} };
 let leave = null; // いまの場面を片づける関数
@@ -151,8 +348,11 @@ async function homeView(main) {
       { label: "新しいプロジェクト", keys: "Alt+N", run: () => go("/new") },
       { sep: true },
       { label: "プロジェクトの置き場を開く", run: revealHome },
+      { label: "消したプロジェクトの置き場（.trash）を開く", run: async () => { const x = await api("POST", "/home/trash"); if (!x.ok) toast("フォルダを開けませんでした", true); } },
       { sep: true },
       { label: "投稿の様子・審査", run: () => go("/depot") },
+      { sep: true },
+      quitItem(),
     ] },
     { label: "表示", items: themeItems },
     helpMenu(),
@@ -182,9 +382,17 @@ async function homeView(main) {
       h("p", { style: "font-size:12px" }, "もう作ってあるゲームは、フォルダごと「プロジェクトの置き場」に入れると、ここに出ます。")));
     return;
   }
-  box.append(h("ul", { class: "plist" }, r.projects.map((g) => h("li", {},
+  const rowMenu = (g) => [
+    { label: "開く", icon: "open", run: () => go("/p/" + g.id) },
+    { label: "設定を変える", icon: "pencil", run: () => editProjectDialog(g, route) },
+    { label: "フォルダを開く", icon: "folder", run: async () => { const x = await api("POST", `/projects/${g.id}/reveal`); if (!x.ok) toast("フォルダを開けませんでした", true); } },
+    { sep: true },
+    { label: "消す", icon: "trash", danger: true, run: () => deleteProjectDialog(g, route) },
+  ];
+  box.append(h("ul", { class: "plist" }, r.projects.map((g) => h("li", { class: "pitem", oncontextmenu: (e) => openCtx(e, rowMenu(g)) },
+    h("button", { class: "seat-btn light pmore", type: "button", title: "設定・消す", "aria-label": `${g.name} の設定・消す`, "aria-haspopup": "menu", onclick: (e) => openCtx(e, rowMenu(g)) }, "⋯"),
     h("a", { class: "prow", href: "/p/" + g.id, "data-link": true },
-      h("span", { class: "tile", "aria-hidden": "true" }, g.icon),
+      iconNode(g),
       h("span", { style: "min-width:0" }, h("span", { class: "pname" }, h("b", {}, g.name), h("code", {}, g.id)), h("span", { class: "pdesc", style: "display:block" }, g.description || "（説明はまだありません）")),
       h("span", { class: "meta num" }, icon("users"), playersText(g)),
       h("span", { class: "meta num" }, icon("clock"), fmtAgo(g.mtime)),
@@ -236,8 +444,7 @@ async function newView(main) {
       q: "どんなゲームですか？", lead: "ひとことで。ゲーム選びの一覧に、名前といっしょに出ます。",
       body: () => h("div", { class: "group" },
         h("div", { class: "field" }, h("label", { for: "w-desc", class: "label" }, "ひとこと"), h("textarea", { id: "w-desc", class: "input", maxlength: "200", rows: "2", placeholder: "例: 1〜10 から数字を選ぶ。かぶらなかった中で、いちばん大きい人の勝ち", oninput: (e) => { a.description = e.target.value; sync(); } }, a.description)),
-        h("div", { class: "field" }, h("span", { class: "label" }, "アイコン"), (() => { const g = h("div", {}); const draw = () => { g.textContent = ""; g.append(emojiGrid(a.icon, (e) => { a.icon = e; draw(); sync(); })); }; draw(); return g; })(),
-          h("div", { class: "row", style: "margin-top:6px" }, h("label", { for: "w-icon", class: "hint" }, "ほかの絵文字を使う"), h("input", { id: "w-icon", class: "input", style: "width:72px;text-align:center;font-size:18px", maxlength: "8", value: EMOJI.includes(a.icon) ? "" : a.icon, oninput: (e) => { const v = [...e.target.value.trim()].slice(0, 4).join(""); if (v) { a.icon = v; sync(); } } })))) },
+        h("div", { class: "field" }, h("span", { class: "label" }, "アイコン"), iconEditor(a, { inputId: "w-icon", onEmoji: () => sync(), onImage: async (blob) => { a.iconBlob = blob; sync(); } }))) },
     { key: "template", title: "ひな形", sum: () => hub.templates.find((t) => t.id === a.template)?.name || "", valid: () => null,
       q: "どの形から始めますか？", lead: "すぐ動く見本が入ります。中身は、あとで好きなように書きかえられます。",
       body: () => h("div", { class: "pick", role: "radiogroup", "aria-label": "ひな形" }, hub.templates.map((t) => h("label", {}, h("input", { type: "radio", name: "tpl", value: t.id, checked: a.template === t.id, onchange: () => { a.template = t.id; sync(); } }), h("span", {}, h("b", {}, t.name), h("span", {}, t.hint))))) },
@@ -255,7 +462,7 @@ async function newView(main) {
     steps.forEach((s, i) => rail.append(h("li", {}, h("button", { class: "wiz-step", type: "button", "aria-current": i === at ? "step" : null, disabled: i > reached, onclick: () => { if (i <= reached) { at = i; draw(); } } }, h("b", {}, s.title), h("span", {}, i <= reached ? s.sum() : "")))));
     side.textContent = "";
     side.append(h("h2", {}, "yein での見え方"),
-      h("div", { class: "lobby-card" }, h("span", { class: "tile", "aria-hidden": "true" }, a.icon), h("div", {}, h("b", {}, a.name || "ゲームの名前"), h("p", {}, a.description || "ひとことの説明"), h("small", { class: "num" }, `👥 ${playersText(a)}　⏱ 約${a.minutes}分`))),
+      h("div", { class: "lobby-card" }, iconNode(a), h("div", {}, h("b", {}, a.name || "ゲームの名前"), h("p", {}, a.description || "ひとことの説明"), h("small", { class: "num" }, `👥 ${playersText(a)}　⏱ 約${a.minutes}分`))),
       h("p", { class: "side-note" }, "できるフォルダ", h("br"), h("code", {}, `${hub.home}${hub.platform === "win32" ? "\\" : "/"}${a.id || "…"}`)));
     const err = serverErr || (reached > at || errEl?.dataset.show ? steps[at].valid() : null);
     if (errEl) { errEl.textContent = err || ""; errEl.hidden = !err; }
@@ -285,6 +492,7 @@ async function newView(main) {
     busy = false;
     if (!r.ok) { serverErr = r.error || "作れませんでした"; if (r.field === "id") { at = 1; existing.add(a.id); } else if (r.field === "name") at = 0; draw(); return; }
     hub.settings.author = { name: a.authorName, id: a.authorId };
+    if (a.iconBlob) { try { await saveIconImage({ id: r.id }, a.iconBlob); } catch (e) { toast(e.message, true); } } // 付けたアイコンの画像を、できたプロジェクトに入れる
     go("/p/" + r.id);
   }
   draw();
@@ -294,7 +502,8 @@ async function newView(main) {
 const TAG_GROUPS = [
   ["遊び方", ["トーク", "人狼", "心理戦", "推理", "大喜利", "ことば", "クイズ", "早押し", "協力", "ペア", "ほっこり"]],
   ["操作", ["アクション", "反射", "スマホを動かす", "音", "記憶", "パズル", "お絵描き", "3D"]],
-  ["種類", ["定番", "カード", "ボードゲーム", "サイコロ", "カジノ", "スポーツ", "シミュレーション", "スコアアタック"]],
+  ["種類", ["定番", "パーティー", "カード", "ボードゲーム", "サイコロ", "カジノ", "スポーツ", "シミュレーション", "スコアアタック", "放置"]],
+  ["yoin", ["yoin", "レート戦"]],
 ];
 const PHONE_W = 360, PHONE_H = 640;
 async function workView(main, id) {
@@ -314,6 +523,8 @@ async function workView(main, id) {
 
   // --- 骨組み ---
   const treeEl = h("ul", { class: "tree" }), treeFoot = h("p", { class: "tree-foot" });
+  // 何もない所の右クリック: いちばん上の階に作る
+  treeEl.addEventListener("contextmenu", (e) => { if (e.target !== treeEl) return; openCtx(e, [{ label: "新しいファイル", icon: "fileplus", run: () => { selPath = null; beginCreate(false); } }, { label: "新しいフォルダ", icon: "folderplus", run: () => { selPath = null; beginCreate(true); } }, { sep: true }, { label: "このプロジェクトのフォルダを開く", icon: "folder", run: reveal }]); });
   const left = h("aside", { class: "side side-l", "aria-label": "ファイル" }, h("div", { class: "side-head" }, h("h2", {}, "ファイル"),
     h("span", { class: "side-tools" },
       h("button", { class: "btn quiet icon", type: "button", title: "新しいファイル", "aria-label": "新しいファイル", onclick: () => beginCreate(false) }, icon("fileplus")),
@@ -378,7 +589,7 @@ async function workView(main, id) {
   function drawBar() {
     document.title = `${project.name} - yein Hub`;
     const t = $("#barTitle"); t.textContent = "";
-    t.append(h("span", { class: "emoji", "aria-hidden": "true" }, project.icon), h("span", { class: "name" }, project.name), h("span", { class: "pid" }, project.id));
+    t.append(iconUrl(project) ? iconNode(project, "tile small") : h("span", { class: "emoji", "aria-hidden": "true" }, project.icon), h("span", { class: "name" }, project.name), h("span", { class: "pid" }, project.id));
   }
   setMenus([
     { label: "ファイル", items: [
@@ -395,6 +606,8 @@ async function workView(main, id) {
       { label: "トランプ（52枚・ジョーカー・裏面）", run: () => importPack("cards") },
       { label: "サイコロ", run: () => importPack("dice") },
       { label: "チップ", run: () => importPack("chips") },
+      { sep: true },
+      quitItem(),
     ] },
     { label: "編集", items: () => { const ui = activeUi(); return [
       { label: "元に戻す", keys: "Ctrl+Z", notInText: true, disabled: !ui?.canUndo(), run: () => { if (!ui.undo()) toast("これより前には戻せません"); } },
@@ -514,6 +727,15 @@ async function workView(main, id) {
     const countIn = (dir) => project.files.filter((f) => !f.dir && f.path.startsWith(dir + "/")).length;
     const isOpen = (dir) => { if (!dirOpen.has(dir)) dirOpen.set(dir, countIn(dir) <= 12); return dirOpen.get(dir); };
     const creating = naming && naming.mode !== "rename" ? naming : null;
+    // 右クリックのメニュー
+    const treeMenu = (f, fixed, canOpen) => [
+      f.dir ? null : { label: "開く", icon: "open", disabled: !canOpen, run: () => { selPath = f.path; openFile(f.path); } },
+      f.dir ? { label: "この中に、新しいファイル", icon: "fileplus", run: () => { selPath = f.path; dirOpen.set(f.path, true); beginCreate(false); } } : null,
+      f.dir ? { label: "この中に、新しいフォルダ", icon: "folderplus", run: () => { selPath = f.path; dirOpen.set(f.path, true); beginCreate(true); } } : null,
+      { sep: true },
+      { label: "名前を変える", icon: "pencil", disabled: !!fixed, run: () => { naming = { mode: "rename", from: f.path }; drawTree(); } },
+      { label: "消す", icon: "trash", danger: true, disabled: !!fixed, run: () => removeEntry(f.path) },
+    ];
     const tools = (f) => h("span", { class: "tree-tools" },
       h("button", { class: "seat-btn light", type: "button", title: "名前を変える", "aria-label": `${f.path} の名前を変える`, onclick: (e) => { e.stopPropagation(); naming = { mode: "rename", from: f.path }; drawTree(); } }, icon("pencil")),
       (() => { const b = h("button", { class: "seat-btn light", type: "button", title: "消す", "aria-label": `${f.path} を消す` }, icon("trash")); let armed = false; b.onclick = (e) => { e.stopPropagation(); if (!armed) { armed = true; b.classList.add("armed"); b.title = "もう一度押すと消します"; setTimeout(() => { armed = false; b.classList.remove("armed"); b.title = "消す"; }, 3000); return; } removeEntry(f.path); }; return b; })());
@@ -527,12 +749,12 @@ async function workView(main, id) {
       if (f.dir) {
         const open = isOpen(f.path), n = countIn(f.path);
         const arrow = icon("chevron"); arrow.style.transform = open ? "rotate(90deg)" : "";
-        treeEl.append(h("li", { class: "dir" + on, style: `--d:${depth}`, title: f.path }, h("button", { class: "tree-dir", type: "button", "aria-expanded": String(open), onclick: () => { dirOpen.set(f.path, selPath === f.path ? !open : true); selPath = f.path; drawTree(); } }, arrow, h("span", {}, name)), h("small", {}, `${n}個`), tools(f)));
+        treeEl.append(h("li", { class: "dir" + on, style: `--d:${depth}`, title: f.path, oncontextmenu: (e) => openCtx(e, treeMenu(f, false)) }, h("button", { class: "tree-dir", type: "button", "aria-expanded": String(open), onclick: () => { dirOpen.set(f.path, selPath === f.path ? !open : true); selPath = f.path; drawTree(); } }, arrow, h("span", {}, name)), h("small", {}, `${n}個`), tools(f)));
         if (creating && creating.parent === f.path && open) treeEl.append(nameInput(depth + 1, "", creating.mode === "dir" ? "フォルダの名前" : "例: main.js"));
       } else {
         const canOpen = TEXT_FILE.test(f.path) && !/\.yein\.json$/.test(f.path);
         const fixed = f.path === "game.json" || /\.yein\.json$/.test(f.path) || (project.engine && ["index.html", "engine.js", "engine.css"].includes(f.path));
-        treeEl.append(h("li", { class: (fresh.includes(f.path) ? "fresh" : "") + on, style: `--d:${depth}`, title: f.path }, icon("file"), h("button", { class: "tree-file", type: "button", onclick: () => { selPath = f.path; if (canOpen) openFile(f.path); else drawTree(); } }, name), h("small", {}, fmtSize(f.size)), fixed ? null : tools(f)));
+        treeEl.append(h("li", { class: (fresh.includes(f.path) ? "fresh" : "") + on, style: `--d:${depth}`, title: f.path, oncontextmenu: (e) => openCtx(e, treeMenu(f, fixed, canOpen)) }, icon("file"), h("button", { class: "tree-file", type: "button", onclick: () => { selPath = f.path; if (canOpen) openFile(f.path); else drawTree(); } }, name), h("small", {}, fmtSize(f.size)), fixed ? null : tools(f)));
       }
     }
     const n = project.files.filter((f) => !f.dir).length;
@@ -559,24 +781,18 @@ async function workView(main, id) {
       drawBar(); drawStageBar(); refreshChecks();
     }
     const nameErr = h("p", { class: "err", role: "alert", hidden: true });
-    const iconBtn = h("button", { class: "icon-btn", type: "button", "aria-label": "アイコンを選ぶ", "aria-haspopup": "dialog" }, g.icon);
+    const ig = { id, icon: g.icon, iconImage: project.iconImage, mtime: project.mtime };
+    const iconBtn = h("button", { class: "icon-btn", type: "button", "aria-label": "アイコンを変える", "aria-haspopup": "dialog" });
+    const drawIconBtn = () => { const n = iconNode(ig, "tile"); n.style.cssText = "width:100%;height:100%;border:0;background:none"; iconBtn.replaceChildren(n); };
+    drawIconBtn();
     iconBtn.onclick = () => {
       if (pop) return closePop();
-      const input = h("input", { class: "input", style: "width:72px;text-align:center;font-size:18px", maxlength: "8", "aria-label": "ほかの絵文字", placeholder: "🙂" });
-      input.oninput = () => { const v = [...input.value.trim()].slice(0, 4).join(""); if (v) { g.icon = v; iconBtn.textContent = v; queue(); } };
-      openPop(iconBtn, [emojiGrid(g.icon, (e) => { g.icon = e; iconBtn.textContent = e; queue(); closePop(); iconBtn.focus(); }), h("div", { class: "row" }, h("span", { class: "hint", style: "font-size:12px;color:var(--ink-2)" }, "ほかの絵文字"), input)]);
+      openPop(iconBtn, [iconEditor(ig, { inputId: "g-icon", onEmoji: (v) => { g.icon = v; drawIconBtn(); queue(); }, onImage: async (blob) => { await saveIconImage(ig, blob); project.iconImage = ig.iconImage; project.iconVer = ig.iconVer; drawIconBtn(); drawBar(); refreshChecks(); } })]);
     };
     const lo = stepper(g.minPlayers, 1, 16, (v) => { g.minPlayers = v; if (g.maxPlayers < v) { g.maxPlayers = v; hi.set(v); } queue(); }, "少ないほうの人数");
     const hi = stepper(g.maxPlayers, 1, 16, (v) => { g.maxPlayers = v; if (g.minPlayers > v) { g.minPlayers = v; lo.set(v); } queue(); }, "多いほうの人数");
     const mins = stepper(g.minutes, 1, 180, (v) => { g.minutes = v; queue(); }, "遊ぶ時間（分）");
-    const tagBox = h("div", { class: "group", style: "gap:8px" });
-    const drawTags = () => {
-      tagBox.textContent = "";
-      for (const [title, list] of TAG_GROUPS) tagBox.append(h("div", { class: "field" }, h("span", { class: "hint" }, title), h("div", { class: "tags" }, list.map((t) => { const on = g.tags.includes(t); return h("button", { class: "tag", type: "button", "aria-pressed": String(on), disabled: !on && g.tags.length >= 3, onclick: () => { g.tags = on ? g.tags.filter((x) => x !== t) : [...g.tags, t]; drawTags(); queue(); } }, t); }))));
-      const extra = g.tags.filter((t) => !TAG_GROUPS.some(([, l]) => l.includes(t)));
-      if (extra.length) tagBox.append(h("div", { class: "field" }, h("span", { class: "hint" }, "そのほか（game.json に書いてあるもの）"), h("div", { class: "tags" }, extra.map((t) => h("button", { class: "tag", type: "button", "aria-pressed": "true", onclick: () => { g.tags = g.tags.filter((x) => x !== t); drawTags(); queue(); } }, t)))));
-    };
-    drawTags();
+    const tagBox = tagEditor(g, queue);
     inspector.textContent = "";
     inspector.append(
       h("div", { class: "group" },
@@ -643,7 +859,7 @@ async function workView(main, id) {
       h("p", {}, `パソコンの ${prefs.seats}席に、スマホ ${lan.phones}台が加わります。スマホが全員入ると、ゲームが始まります。`),
       h("code", { class: "lan-url" }, lan.urls[0]),
       lan.urls.length > 1 ? h("p", { class: "lan-sub" }, "つながらないときは: " + lan.urls.slice(1).join(" ／ ")) : null,
-      h("p", { class: "lan-sub" }, "つながらないときは、Windows の「ファイアウォール」の画面で Node.js を「許可」にしてください。"),
+      h("p", { class: "lan-sub" }, `つながらないときは、Windows の「ファイアウォール」の画面で yein Hub（yein-hub.exe） を「許可」にしてください。`),
       h("div", { class: "row" }, h("span", { class: "label" }, "スマホの数"), stepper(lan.phones, 1, Math.max(1, Math.min(4, 8 - prefs.seats)), (n) => { lan.phones = n; start(); }, "スマホの数"),
         h("button", { class: "btn on-stage", type: "button", onclick: lanStop }, "入口を閉じる"))));
     return box;
@@ -774,9 +990,9 @@ async function workView(main, id) {
 async function mcpView(main) {
   document.title = "AI とつなぐ - yein Hub";
   setMenus([{ label: "ファイル", items: [{ label: "プロジェクトの一覧へ戻る", run: () => go("/") }] }, { label: "表示", items: themeItems }, helpMenu()]);
-  const cfg = JSON.stringify({ mcpServers: { "yein-hub": { command: hub.node || "node", args: [hub.mcp || "hub/mcp.mjs", "--home", hub.home] } } }, null, 2);
+  const cfg = JSON.stringify({ mcpServers: { "yein-hub": { command: hub.node || "yein-hub", args: [hub.mcp || "mcp", "--home", hub.home] } } }, null, 2);
   const q = (x) => (/[\s"]/.test(x) ? `"${x}"` : x);
-  const cli = `claude mcp add yein-hub -- ${q(hub.node || "node")} ${q(hub.mcp || "hub/mcp.mjs")} --home ${q(hub.home)}`;
+  const cli = `claude mcp add yein-hub -- ${q(hub.node || "yein-hub")} ${q(hub.mcp || "mcp")} --home ${q(hub.home)}`;
   const copy = (text) => h("button", { class: "btn", type: "button", onclick: async () => { try { await navigator.clipboard.writeText(text); toast("コピーしました"); } catch { toast("コピーできませんでした。手で選んでコピーしてください", true); } } }, "コピー");
   main.append(h("div", { class: "page" }, h("div", { class: "doc", style: "max-width:760px;margin:0 auto;padding:36px 28px 64px" },
     h("section", { class: "doc-sec" }, h("h1", { style: "font-size:22px" }, "AI とつなぐ（MCP）"),

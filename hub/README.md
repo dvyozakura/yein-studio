@@ -1,14 +1,27 @@
 # yein Hub
 
-yein のゲームを作る人の PC で動く、小さなサーバーです。画面はブラウザで開きます。
+yein のゲームを作る人の PC で動く、小さなサーバーです。画面は、Hub だけの窓で開きます。
 プロジェクトは自分の PC に置いたまま、3人ぶんの画面を並べてその場で試せます。
 
 ## 起動
-- Windows: `yein-dev` フォルダの **`start-hub.bat`** をダブルクリック
-- Mac: `start-hub.command` をダブルクリック（または `node hub/hub.mjs`）
-- 起動すると、ブラウザで Hub の画面が開きます。止めるときは、黒い窓で `Ctrl+C`。
+- Windows: **`yein-hub.exe`** をダブルクリック（`make-shortcut.bat` を押すと、デスクトップにアイコンができる）。
+  - **ほかに入れるものはありません。** `yein-hub.exe` ひとつに、Hub のサーバー・画面・エンジン・ひな形・素材が全部入っています（Node.js は要りません）。
+  - `yein-hub.exe` は git に入っていません。開発ポータル（dev.yein.jp）の zip から取るか、`bash hub/go/build.sh` で作ります。
+- Mac: 開発ポータルの Mac 用の zip をひらいて、`start-hub.command` を右クリック →「開く」。
+- **yein Hub の窓**が開きます（アドレスの欄やタブの無い、Hub だけの窓。パソコンに入っている Edge か Chrome の「アプリの窓」を使う）。**窓を閉じると、Hub も終わります。**
+- Edge も Chrome も無いときは、ふだんのブラウザで開きます。そのときは「ファイル」→「yein Hub を終わる」で終わります。
+- ふだんのブラウザで開きたいときは `yein-hub.exe --browser`。画面を開かないときは `--no-open`。置き場を変えるときは `--home <フォルダ>`。
+- 記録は `%LOCALAPPDATA%\yein-hub\hub.log`。
 
-Node.js 22 以上が必要です。ほかに入れるものはありません（`npm install` は不要）。
+## 中身（作る人むけ）
+- **サーバーは Go**（`hub/go/`。標準の部品だけ）。画面（`hub/public/`）・エンジン（`hub/engine/`）・`hub/runtime/`・ひな形（`hub/templates/`）・素材は、作るときに exe の中へ入れます。
+- **ひな形の一覧・見本・MCP の説明**は `hub/go/data/` にあります。
+  - `templates.json`: ひな形の一覧
+  - `starters/<ひな形の ID>/`: エンジンの見本。`project.json`（画面・部品・値）・`rule.json`（遊び方ページ）・`files/scripts/game.js`（動き）
+  - `mcp.json`: AI に見せる道具の説明
+- 作り直すとき: `bash hub/go/build.sh`（Go・Node.js・llvm-rc / llvm-cvtres が要る）。いちばん上の `yein-hub.exe` と、Mac 用の `dist/bin/yein-hub-mac-*` ができます。
+- 画面だけ直して試すとき: `hub/go/bin/yein-hub --dev hub`（`hub/public` などを、exe の中のものの代わりに、フォルダから読む）。
+- AI から使う入口（MCP）は `yein-hub.exe mcp --home <置き場>`。Hub の「ヘルプ」→「AI とつなぐ」に、書き方が出ます。
 
 ## できること（いま）
 - **プロジェクトの一覧**: 「プロジェクトの置き場」にあるゲームのフォルダが並ぶ
@@ -19,7 +32,7 @@ Node.js 22 以上が必要です。ほかに入れるものはありません（
   - 席ごとに「接続を切る → つなぐ」ができる（切れた人が同じ人として戻れるか試せる）
   - yoin とセーブは、試し用（ひとり 1000 yoin から。Hub を閉じると消える）
 - **ログ**: ゲームの `console` とエラー、部屋の知らせ（state が大きすぎる・送りすぎ など）
-- **ゲームの設定**: 名前・ひとこと・アイコン・人数・時間・タグ・作者を画面から変える（`game.json` を手で書かなくてよい）
+- **ゲームの設定**: 名前・ひとこと・アイコン（絵文字を貼り付ける + アプリアイコンの画像を付ける）・人数・時間・タグ・作者を画面から変える（`game.json` を手で書かなくてよい）。プロジェクトの一覧の「⋯」や右クリックからも変えられる・消せる
 - **遊び方ページ**: ブロック（見出し・文・勝ち負け・手順・ポイント・コツ・質問・画像・表・カードの例）を並べて書く。画像はドラッグ・貼り付け・ファイル選びで入り、自動で小さくなる。できる `rule.html` は必ず標準の型
 - **リリース**: `v1.0.0` のような番号を付けて、その時点のフォルダを zip で残す。変化の大きさ（小さな直し / 機能を足した / 大きな作り直し）で番号が決まる。zip の保存・前の版に戻す、ができる
 - **バックアップ**: 「この時点に戻す」ための写し。プレビューの前・リリースの前・戻す前・AI が書きかえる前に、自動で残る
@@ -48,7 +61,7 @@ Node.js 22 以上が必要です。ほかに入れるものはありません（
 - **画像の部品**: 「画像を選ぶ」で、プロジェクトの `img/` に入る
 - **投稿**: 「リリース」の場面の「投稿する」。倉庫（dev.yein.jp）にログインして送る。管理者は「投稿」メニューの画面で、ダウンロードして試す → 掲載 / 見送り
 - **同じ Wi-Fi のスマホで試す**: プレビューの「スマホで試す」→「入口を開く」→ QR をスマホで読む。開いているあいだだけ、家のネットワークの中から入れる
-- **配る zip**: `make-hub-zip.bat` で、Node.js 入りの `dist/yein-hub-win-x64.zip` を作る（倉庫の受け取り口にも置く）
+- **配る zip**: `make-hub-zip.bat` で、`yein-hub.exe` の入った `dist/yein-hub-win-x64.zip` を作る（倉庫の受け取り口にも置く。Mac 用の本体が `dist/bin/` にあれば、Mac 用の zip も）
 
 ## まだ無いもの
 - 「台」と勝負して yoin が増えるゲーム（本番のサーバーが山札を持つ必要がある）
@@ -71,23 +84,27 @@ Node.js 22 以上が必要です。ほかに入れるものはありません（
 - Hub を操作できるのは Hub の画面だけ（Host と Origin を確かめます）。プレビュー中のゲームは囲い（sandbox）の中で動き、Hub の API や部屋には直接さわれません
 - ゲームのフォルダの外のファイルは配りません。ゲームのファイルは書き換えません（プレビューのときだけ、配る途中でログ用の小さな部品を足します）
 
-## 中身
+## フォルダ
 ```
 hub/
-  hub.mjs            起動・HTTP・API
-  mcp.mjs            MCP サーバー（AI アプリが起動して使う。stdio）
-  lib/rooms.mjs      プレビュー用の部屋（本番 yein の中継と同じ決まり）
-  lib/projects.mjs   プロジェクトの一覧・新規・設定・保存の見張り
-  lib/checks.mjs     提出前チェック
-  lib/history.mjs    リリースとバックアップ（プロジェクトの中の .yein フォルダに置く）
-  lib/zip.mjs        zip を作る・開く（依存ゼロ）
-  lib/rule.mjs       ブロックの並びから rule.html を作る
-  lib/engine.mjs     エンジンのプロジェクトを整えて、index.html を作る
+  go/                Hub のサーバー（Go）
+    main.go          起動・アプリの窓
+    server.go        HTTP・API・ファイルを出す
+    rooms.go ws.go   プレビュー用の部屋（本番 yein の中継と同じ決まり）と WebSocket
+    projects.go      プロジェクトの一覧・新規・設定・保存の見張り
+    checks.go        提出前チェック
+    history.go       リリースとバックアップ（プロジェクトの中の .yein フォルダに置く）・zip
+    rule.go          ブロックの並びから rule.html を作る
+    engine.go        エンジンのプロジェクトを整えて、index.html を作る
+    depot.go lan.go  倉庫とのやりとり・スマホで試す
+    mcp.go           MCP サーバー（AI アプリが起動して使う。stdio）
+    data/            ひな形の一覧・見本・MCP の説明（exe に入る）
+    build.sh         作る
   engine/            エンジンの「動かす部品」（engine.js・engine.css。作ったゲームに写される）と、編集画面で見え方を描くページ
-  lib/wsmini.js      WebSocket（本番 yein からの写し）
   runtime/           yein-sdk.js・game-base.css・rule-base.css・作り方の説明（本番 yein からの写し。本番が変わったら写し直す）
-  templates/         ひな形
-  tools/make-assets.mjs  配る素材（トランプなど）を描く。Hub が起動のときに hub/assets/ へ自動で作る
+  templates/         コードのひな形
+  tools/make-assets.mjs  配る素材（トランプなど）を描く。作るときに hub/assets/ へ出して、exe に入れる
+  tools/make-dist.mjs    配る zip を作る
   public/            Hub の画面と、プレビューの1席ぶん（play.html）
   tests/hub-test.mjs 通しテスト
 ```
@@ -95,6 +112,7 @@ hub/
 
 ## テスト
 ```
-node hub/tests/hub-test.mjs
+bash hub/go/build.sh test        # テスト用の Hub（hub/go/bin/yein-hub）を作る
+node hub/tests/hub-test.mjs      # 通しテスト
 ```
-一時フォルダ・空いているポートで Hub を起動して確かめ、終わったら止めます（211項目）。
+一時フォルダ・空いているポートで Hub を起動して確かめ、終わったら止めます（279項目）。

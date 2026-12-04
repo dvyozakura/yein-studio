@@ -25,7 +25,7 @@ import { createLan } from "./lib/lan.mjs";
 import { ensureAssets } from "./tools/make-assets.mjs";
 import { createDepotClient } from "./lib/depot-client.mjs";
 
-export const VERSION = "0.2.0"; // hub/version.json と同じにする（テストで確かめる）
+export const VERSION = "0.3.0"; // hub/version.json と同じにする（テストで確かめる）
 const UPDATE_URL = "https://raw.githubusercontent.com/dvyozakura/yein-studio/master/hub/version.json"; // 新しい版の知らせ（公開している git の中のファイル）
 const UPDATE_LINKS = new Set(["github.com", "dev.yein.jp", "yein.jp"]); // 知らせに付ける行き先は、ここだけ
 const newer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
@@ -41,7 +41,8 @@ const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; cha
 // プレビューのときだけ、ゲームの先頭に入れる小さな部品。エラーと console を Hub のログへ送る（ゲームのフォルダは書き換えない）
 const LOG_TAP = `<script>(function(){var P=window.parent;if(!P||P===window)return;function S(l,a){try{var t=[].map.call(a,function(x){if(x instanceof Error)return x.stack||x.message;if(typeof x==="object"){try{return JSON.stringify(x)}catch(e){return String(x)}}return String(x)}).join(" ");P.postMessage({yeinHubLog:true,level:l,text:t.slice(0,2000)},"*")}catch(e){}}["log","info","warn","error"].forEach(function(l){var o=console[l];console[l]=function(){S(l,arguments);return o.apply(console,arguments)}});window.addEventListener("error",function(e){S("error",[(e.message||"エラー")+(e.filename?" ("+(String(e.filename).split("/").pop().split("?")[0]||"index.html")+":"+e.lineno+")":"")])});window.addEventListener("unhandledrejection",function(e){S("error",["Promise: "+(e.reason&&(e.reason.stack||e.reason.message)||e.reason)])})})();</script>`;
 
-export async function startHub({ home = process.env.YEIN_HUB_HOME || path.join(os.homedir(), "Documents", "yein-projects"), port = process.env.YEIN_HUB_PORT ?? 4717, quiet = false, depotUrl = process.env.YEIN_DEPOT_URL || "https://dev.yein.jp", lanAddresses = null, updateUrl = process.env.YEIN_HUB_UPDATE_URL || UPDATE_URL } = {}) {
+export async function startHub({ home = process.env.YEIN_HUB_HOME || path.join(os.homedir(), "Documents", "yein-projects"), port = process.env.YEIN_HUB_PORT ?? 4717, quiet = false, depotUrl = process.env.YEIN_DEPOT_URL || "https://dev.yein.jp", lanAddresses = null, updateUrl = process.env.YEIN_HUB_UPDATE_URL || UPDATE_URL, onQuit = null, appWindow = false } = {}) {
+  const shell = { onQuit, appWindow }; // 起動した側が、あとから入れることもある（アプリの窓を開いたあと）
   port = Number(port);
   if (!Number.isInteger(port) || port < 0 || port > 65535 || BANNED_PORTS.has(port)) throw new Error(`ポート ${port} は使えません`);
   ensureAssets(); // 配る素材（トランプなど）が無ければ作る
@@ -126,7 +127,7 @@ export async function startHub({ home = process.env.YEIN_HUB_HOME || path.join(o
       if (req.headers["x-yein-hub"] !== "1" || (req.headers.origin && req.headers.origin !== origin)) return json(res, { ok: false, error: "Hub の画面からだけ使えます" }, 403);
     } else if (req.headers.origin && req.headers.origin !== origin) return json(res, { ok: false, error: "Hub の画面からだけ使えます" }, 403);
 
-    if (parts[0] === "hub" && m === "GET") return json(res, { ok: true, hub: true, version: VERSION, home: projects.home, platform: process.platform, templates: TEMPLATES, settings: publicSettings(), packs: PACKS, depot: depot.state(), node: process.execPath, mcp: path.join(HERE, "mcp.mjs") });
+    if (parts[0] === "hub" && m === "GET") return json(res, { ok: true, hub: true, version: VERSION, home: projects.home, platform: process.platform, templates: TEMPLATES, settings: publicSettings(), packs: PACKS, depot: depot.state(), appWindow: !!shell.appWindow, canQuit: typeof shell.onQuit === "function", node: process.execPath, mcp: path.join(HERE, "mcp.mjs") });
     if (parts[0] === "settings" && m === "PUT") {
       const b = await readBody(req);
       const cur = readSettings();
@@ -134,6 +135,11 @@ export async function startHub({ home = process.env.YEIN_HUB_HOME || path.join(o
       if (b.author && typeof b.author === "object") cur.author = { name: String(b.author.name ?? "").trim().slice(0, 40), id: String(b.author.id ?? "").trim().replace(/^@/, "").slice(0, 40) };
       writeSettings(cur);
       return json(res, { ok: true, settings: publicSettings() });
+    }
+    // --- Hub を終わる（画面のメニューから）---
+    if (parts[0] === "quit" && m === "POST") {
+      if (typeof shell.onQuit !== "function") return json(res, { ok: false, error: "この Hub は、ここからは終われません" }, 400);
+      json(res, { ok: true }); setTimeout(() => shell.onQuit(), 150); return;
     }
     // --- 新しい版の知らせ ---
     if (parts[0] === "update" && m === "GET") return json(res, await checkUpdate(url.searchParams.get("force") === "1"));
@@ -166,6 +172,7 @@ export async function startHub({ home = process.env.YEIN_HUB_HOME || path.join(o
       return json(res, { ok: false, error: "見つかりません" }, 404);
     }
     if (parts[0] === "home" && parts[1] === "reveal" && m === "POST") { fs.mkdirSync(projects.home, { recursive: true }); return json(res, { ok: reveal(projects.home) }); }
+    if (parts[0] === "home" && parts[1] === "trash" && m === "POST") { const bin = path.join(projects.home, ".trash"); fs.mkdirSync(bin, { recursive: true }); return json(res, { ok: reveal(bin) }); }
     if (parts[0] === "projects") {
       if (parts.length === 1 && m === "GET") return json(res, { ok: true, home: projects.home, projects: projects.list() });
       if (parts.length === 1 && m === "POST") {
@@ -177,8 +184,21 @@ export async function startHub({ home = process.env.YEIN_HUB_HOME || path.join(o
       const id = parts[1];
       if (!ID_RE.test(id || "") || !projects.exists(id)) return json(res, { ok: false, error: "プロジェクトが見つかりません" }, 404);
       if (parts.length === 2 && m === "GET") return json(res, { ok: true, project: projects.detail(id) });
+      if (parts.length === 2 && m === "DELETE") { // プロジェクトを消す（置き場の .trash へ動かす）。先に、フォルダの見はりを止める
+        const set = sse.get(id); if (set) { set.stopWatch?.(); for (const r of set) r.end(); sse.delete(id); }
+        const r = projects.trash(id); return json(res, r, r.ok ? 200 : 400);
+      }
       if (parts[2] === "game" && m === "PUT") { const r = projects.updateGame(id, await readBody(req)); return json(res, r, r.ok ? 200 : 400); }
       if (parts[2] === "reveal" && m === "POST") return json(res, { ok: reveal(projects.dirOf(id)) });
+      // --- アプリアイコンの画像（画面で正方形の PNG にしてから届く）。icon.png として置き、game.json の iconImage に書く ---
+      if (parts[2] === "icon" && m === "POST") {
+        if (String(req.headers["content-type"] || "").split(";")[0].trim() !== "image/png") return json(res, { ok: false, error: "PNG の画像だけ受け取れます" }, 400);
+        let buf; try { buf = await readRaw(req, 2 * 1024 * 1024); } catch { return json(res, { ok: false, error: "画像が大きすぎます（2MB まで）" }, 413); }
+        if (buf.length < 24 || buf.subarray(0, 8).toString("latin1") !== "\x89PNG\r\n\x1a\n") return json(res, { ok: false, error: "画像として読めませんでした" }, 400);
+        projects.writeAtomic(path.join(projects.dirOf(id), "icon.png"), buf);
+        const r = projects.setIconImage(id, "icon.png"); return json(res, r, r.ok ? 200 : 400);
+      }
+      if (parts[2] === "icon" && m === "DELETE") { const r = projects.setIconImage(id, null); return json(res, r, r.ok ? 200 : 400); } // 画像を外す（ファイルは消さない。game.json から書き方を外すだけ）
       const reply = (r) => json(res, r, r.ok ? 200 : 400);
       // --- リリースとバックアップ ---
       if (parts[2] === "history" && m === "GET") return json(res, { ok: true, next: history.nextVersions(id), releases: history.listReleases(id), backups: history.listBackups(id) });
@@ -315,7 +335,7 @@ export async function startHub({ home = process.env.YEIN_HUB_HOME || path.join(o
       const fp = path.join(PUBLIC, rel);
       if (!fp.startsWith(PUBLIC + path.sep)) return send(res, 404, "見つかりません", "text/plain; charset=utf-8");
       const hubPage = rel.endsWith(".html");
-      if (hubPage) res.setHeader("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'");
+      if (hubPage) res.setHeader("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'");
       return serveFile(res, fp);
     } catch (e) {
       if (!quiet) console.error("[hub]", e);
@@ -345,7 +365,41 @@ export async function startHub({ home = process.env.YEIN_HUB_HOME || path.join(o
     for (const ws of wss.clients) ws.terminate();
     server.close(() => resolve()); server.closeAllConnections?.();
   });
-  return { url: origin, port: address.port, home: projects.home, close };
+  return { url: origin, port: address.port, home: projects.home, close, shell };
+}
+
+// ---- アプリの窓 ----
+// Hub の画面は、ブラウザのタブではなく「アプリの窓」で開く（アドレスの欄やタブが無い、Hub だけの窓）。
+// パソコンに入っている Edge か Chrome の「アプリの窓」の機能を使う（Windows には Edge が初めから入っている）。
+// 窓のための設定は、ふだんのブラウザとは別の場所に置く（拡張機能やログインは、まざらない）。
+export function findAppBrowser() {
+  const list = [];
+  if (process.platform === "win32") {
+    for (const root of [process.env["ProgramFiles(x86)"], process.env.ProgramFiles, process.env.LOCALAPPDATA]) {
+      if (!root) continue;
+      list.push(path.join(root, "Microsoft", "Edge", "Application", "msedge.exe"), path.join(root, "Google", "Chrome", "Application", "chrome.exe"));
+    }
+    list.sort((a, b) => a.includes("chrome.exe") - b.includes("chrome.exe")); // Edge を先に
+  } else if (process.platform === "darwin") {
+    for (const app of ["Google Chrome", "Microsoft Edge", "Chromium", "Brave Browser"]) list.push(`/Applications/${app}.app/Contents/MacOS/${app}`, path.join(os.homedir(), `Applications/${app}.app/Contents/MacOS/${app}`));
+  } else list.push("/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/microsoft-edge");
+  for (const f of list) { try { if (fs.statSync(f).isFile()) return f; } catch {} }
+  return null;
+}
+export function appWindowDir() {
+  if (process.platform === "win32" && process.env.LOCALAPPDATA) return path.join(process.env.LOCALAPPDATA, "yein-hub", "window");
+  if (process.platform === "darwin") return path.join(os.homedir(), "Library", "Application Support", "yein-hub", "window");
+  return path.join(os.homedir(), ".yein-hub", "window");
+}
+// 窓を開く。開けたら、その窓のプロセスを返す（閉じられたら exit が起きる）。開けなければ null
+export function openAppWindow(url, { exe = findAppBrowser(), dir = appWindowDir() } = {}) {
+  if (!exe) return null;
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const c = spawn(exe, [`--app=${url}`, `--user-data-dir=${dir}`, "--no-first-run", "--no-default-browser-check", "--window-size=1440,900", "--disable-features=Translate", "--disable-background-mode"], { stdio: "ignore", windowsHide: false });
+    c.on("error", () => {});
+    return c;
+  } catch { return null; }
 }
 
 function openBrowser(url) {
@@ -360,20 +414,35 @@ async function alreadyRunning(port) {
 const samePath = (a, b) => (process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b);
 if (process.argv[1] && samePath(path.resolve(process.argv[1]), fileURLToPath(import.meta.url))) {
   const noOpen = process.argv.includes("--no-open");
+  const useBrowser = process.argv.includes("--browser"); // ふだんのブラウザで開く（アプリの窓にしない）
   const want = Number(process.env.YEIN_HUB_PORT ?? 4717);
   let hub;
   try { hub = await startHub({ port: want }); }
   catch (e) {
     if (e.code === "EADDRINUSE") {
-      if (await alreadyRunning(want)) { const url = `http://127.0.0.1:${want}`; console.log(`yein Hub はもう動いています: ${url}`); if (!noOpen) openBrowser(url); process.exit(0); }
+      if (await alreadyRunning(want)) { // もう動いている: その Hub の窓を、もう1つ開くだけ
+        const url = `http://127.0.0.1:${want}`; console.log(`yein Hub はもう動いています: ${url}`);
+        if (!noOpen) { const w = useBrowser ? null : openAppWindow(url); if (w) { w.unref(); await new Promise((r) => setTimeout(r, 1500)); } else openBrowser(url); }
+        process.exit(0);
+      }
       hub = await startHub({ port: 0 }); // ほかのソフトが使っていたら、空いている番号で
     } else { console.error("yein Hub を起動できませんでした:", e.message); process.exit(1); }
   }
   console.log(`yein Hub ${VERSION}`);
   console.log(`  画面:               ${hub.url}`);
   console.log(`  プロジェクトの置き場: ${hub.home}`);
-  console.log("  止めるときは、この窓で Ctrl+C を押します");
-  if (!noOpen) openBrowser(hub.url);
-  const stop = () => hub.close().then(() => process.exit(0));
+  let win = null, stopping = false;
+  const stop = () => { if (stopping) return; stopping = true; try { win?.kill(); } catch {} hub.close().then(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); };
+  hub.shell.onQuit = stop; // 画面の「yein Hub を終わる」から
+  if (!noOpen) {
+    win = useBrowser ? null : openAppWindow(hub.url);
+    if (win) {
+      hub.shell.appWindow = true;
+      const openedAt = Date.now();
+      // 窓を閉じたら、Hub も終わる。開いてすぐ消えたとき（窓を開けなかった）は、ふだんのブラウザで開き直す
+      win.on("exit", () => { if (stopping) return; if (Date.now() - openedAt < 2500) { win = null; hub.shell.appWindow = false; console.log("  アプリの窓を開けなかったので、ブラウザで開きます"); openBrowser(hub.url); } else stop(); });
+      console.log("  窓を閉じると、yein Hub も終わります");
+    } else { openBrowser(hub.url); console.log("  止めるときは、画面の「ファイル」→「yein Hub を終わる」を押します"); }
+  }
   process.on("SIGINT", stop); process.on("SIGTERM", stop);
 }
