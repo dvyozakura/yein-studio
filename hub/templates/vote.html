@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{NAME}}</title>
+<link rel="stylesheet" href="/game-base.css">
+<style>
+  .word { font-size: 40px; font-weight: 900; text-align: center; padding: 18px 8px; }
+  .item button { margin-left: auto; padding: 8px 14px; border-radius: 999px; border: 2px solid var(--line); background: #fff; font-weight: 800; cursor: pointer; }
+</style>
+</head>
+<body>
+<section class="screen on" id="s-talk">
+  <div class="title">{{ICON}} {{NAME}}</div>
+  <div class="sub">あなたのお題はこれ。<b>ひとりだけ、ちがうお題の人</b>がいます。お題を言わずに話して、その人をさがそう。</div>
+  <div class="card word" id="word">…</div>
+  <div class="spacer"></div>
+  <button class="btn" id="toVote" hidden>投票にうつる</button>
+</section>
+
+<section class="screen" id="s-vote">
+  <div class="title">投票</div>
+  <div class="sub" id="voteSub">ちがうお題だと思う人をえらぼう</div>
+  <div class="card list" id="cands"></div>
+</section>
+
+<section class="screen" id="s-result">
+  <div class="title">結果</div>
+  <div class="sub" id="summary"></div>
+  <div class="card list" id="ranking"></div>
+  <div class="spacer"></div>
+  <button class="btn ghost" id="again" hidden>もう一回</button>
+  <button class="btn" id="finish" hidden>ロビーに戻る</button>
+</section>
+
+<script src="/yein-sdk.js"></script>
+<script>
+// 「話し合って投票」ひな形
+//  ・お題は yein.to(その人, ...) で本人にだけ送る（state に入れると全員に見えてしまう）
+//  ・切れて戻った人はお題を忘れているので、action("myword") でもう一度もらう
+(async () => {
+  const yein = await Yein.connect();
+  const $ = (s) => document.querySelector(s);
+  const show = (id) => { document.querySelectorAll(".screen").forEach((e) => e.classList.remove("on")); $(id).classList.add("on"); };
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const alive = () => yein.players.filter((p) => p.connected); // いまつながっている人（切れた人は待たない）
+  const WORDS = [["りんご", "なし"], ["うどん", "そば"], ["海", "プール"], ["犬", "ねこ"], ["電車", "バス"], ["夏休み", "冬休み"]];
+
+  // ---- 自分のお題（本人にだけ届く）----
+  let myWord = null;
+  yein.on("to", ({ name, data }) => { if (name === "word") { myWord = data.word; $("#word").textContent = myWord; } });
+
+  // ---- 全員: state → 画面 ----
+  let lastRound = null;
+  function applyState(s) {
+    if (!s) return;
+    if (s.round !== lastRound) { lastRound = s.round; myWord = null; $("#word").textContent = "…"; yein.action("myword", {}); } // お題をもらう
+    if (s.phase === "talk") show("#s-talk");
+    if (s.phase === "vote") {
+      show("#s-vote");
+      const voted = s.voted.includes(yein.me.id);
+      $("#voteSub").textContent = voted ? "投票しました。みんなを待っています" : "ちがうお題だと思う人をえらぼう";
+      const box = $("#cands"); box.innerHTML = "";
+      for (const p of yein.players) {
+        const d = document.createElement("div"); d.className = "item" + (s.voted.includes(p.id) ? " on" : "");
+        d.innerHTML = `<span class="av">${esc(p.avatar)}</span><span class="grow">${esc(p.name)}</span>`;
+        if (!voted && p.id !== yein.me.id) { const b = document.createElement("button"); b.textContent = "この人"; b.onclick = () => yein.action("vote", { to: p.id }); d.appendChild(b); }
+        box.appendChild(d);
+      }
+    }
+    if (s.phase === "result") {
+      show("#s-result");
+      const w = yein.player(s.wolf);
+      $("#summary").textContent = `ちがうお題だったのは ${w ? w.name : "?"}（「${s.wolfWord}」）。みんなは「${s.word}」。${s.caught ? "見つけた！" : "見つけられなかった…"}`;
+      const box = $("#ranking"); box.innerHTML = "";
+      for (const p of yein.players) {
+        const d = document.createElement("div"); d.className = "item" + (p.id === s.wolf ? " win" : "");
+        d.innerHTML = `<span class="av">${esc(p.avatar)}</span><span class="grow">${esc(p.name)}</span><b>${s.counts[p.id] || 0}票</b>`;
+        box.appendChild(d);
+      }
+    }
+  }
+  yein.on("state", applyState);
+  yein.on("players", () => applyState(yein.state));
+  $("#toVote").onclick = () => yein.action("toVote", {});
+
+  // ---- ホストだけ: 進行とルール ----
+  if (yein.isHost) {
+    $("#toVote").hidden = false; $("#again").hidden = false; $("#finish").hidden = false;
+    let secret = null, votes = {}, round = yein.state?.round || 0; // secret: { wolf, word, wolfWord }。ホストだけが持つ
+    const wordOf = (id) => (secret ? (id === secret.wolf ? secret.wolfWord : secret.word) : null);
+    const start = () => {
+      const ids = alive().map((p) => p.id);
+      const pair = WORDS[Math.floor(Math.random() * WORDS.length)];
+      const flip = Math.random() < 0.5;
+      secret = { wolf: ids[Math.floor(Math.random() * ids.length)], word: pair[flip ? 0 : 1], wolfWord: pair[flip ? 1 : 0] };
+      votes = {}; round++;
+      yein.setState({ phase: "talk", round });
+      for (const id of ids) yein.to(id, "word", { word: wordOf(id) });
+    };
+    const finish = () => {
+      const counts = {}; for (const to of Object.values(votes)) counts[to] = (counts[to] || 0) + 1;
+      const top = Math.max(0, ...Object.values(counts));
+      const most = Object.keys(counts).filter((id) => counts[id] === top);
+      yein.setState({ phase: "result", round, wolf: secret.wolf, word: secret.word, wolfWord: secret.wolfWord, counts, caught: most.length === 1 && most[0] === secret.wolf });
+    };
+    yein.on("action", ({ from, name, data }) => {
+      const s = yein.state;
+      if (name === "myword") { const w = wordOf(from); if (w) yein.to(from, "word", { word: w }); return; }
+      if (name === "toVote" && from === yein.me.id && s?.phase === "talk") return yein.setState({ phase: "vote", round, voted: [] });
+      if (name === "vote" && s?.phase === "vote") {
+        if (votes[from] || from === data?.to || !yein.player(data?.to)) return; // 1人1票・自分には入れられない
+        votes[from] = data.to;
+        const voted = Object.keys(votes);
+        if (alive().every((p) => voted.includes(p.id))) finish(); else yein.patchState({ voted });
+      }
+    });
+    $("#again").onclick = start;
+    $("#finish").onclick = () => {
+      const s = yein.state;
+      yein.end({ title: "{{NAME}} 結果", ranking: yein.players.map((p) => ({ playerId: p.id, label: p.id === s.wolf ? `ちがうお題（${s.counts?.[p.id] || 0}票）` : `${s.counts?.[p.id] || 0}票` })), text: s.caught ? "見つけた！" : "見つけられなかった…" });
+    };
+    // ホストが読み込み直すと secret が消えるので、とちゅうだったら最初からやり直す
+    if (!yein.state || yein.state.phase !== "result") start();
+  }
+  applyState(yein.state);
+})();
+</script>
+</body>
+</html>

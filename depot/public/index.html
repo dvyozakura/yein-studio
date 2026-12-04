@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>yein にゲームを投稿する</title>
+<meta name="description" content="yein のゲームを作って投稿するための入口です。">
+<style>
+:root { color-scheme: light dark; --bg: #fff8f5; --ink: #2b1720; --ink-2: #63505a; --line: #f0dcd4; --accent: #d42a60; --card: #fff; }
+@media (prefers-color-scheme: dark) { :root { --bg: #1c1619; --ink: #f3eaee; --ink-2: #c5b5bc; --line: #3a2f34; --accent: #ff8fb1; --card: #241d21; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.8 "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", Meiryo, system-ui, sans-serif; background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; }
+main { max-width: 680px; margin: 0 auto; padding: 56px 20px 80px; }
+h1 { font-size: 28px; line-height: 1.4; margin: 0 0 12px; text-wrap: balance; }
+h2 { font-size: 18px; margin: 44px 0 10px; }
+p { margin: 0 0 12px; color: var(--ink-2); max-width: 60ch; }
+ol { padding-left: 1.4em; color: var(--ink-2); } li { margin-bottom: 8px; } li b, p b { color: var(--ink); }
+.rules { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; font-size: 14.5px; }
+.rules ol { margin: 8px 0 0; }
+a { color: var(--accent); text-underline-offset: 3px; }
+::selection { background: #f3b6c9; color: #2b1720; }
+a.dl { display: inline-block; padding: 10px 16px; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 700; text-decoration: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>yein にゲームを投稿する</h1>
+  <p>ここは、<a href="https://yein.jp">yein</a> で遊べるゲームを作って、投稿するための入口です。ゲームは、自分のパソコンで動く「yein Hub」で作って試し、そのまま Hub から投稿します。</p>
+
+  <h2>流れ</h2>
+  <ol>
+    <li><b>yein Hub でゲームを作る。</b>部品を置いて JavaScript で動きを書くか、自分で HTML を書きます。3人ぶんの画面を並べて、その場で試せます。</li>
+    <li><b>リリースを作る。</b>「v1.0.0」のように番号を付けます。作りかけも、前の版も、あなたのパソコンに残ります。</li>
+    <li><b>Hub から投稿する。</b>yein のアカウントでログインして送ります。</li>
+    <li><b>管理者が遊んで確かめる。</b>よければ yein に並びます。結果は Hub で見られます。</li>
+  </ol>
+
+  <h2>投稿ルール</h2>
+  <div class="rules">
+    <p><b>yein ゲーム投稿ルール</b><br>投稿されたゲームは、管理者が確認したうえで yein.jp に掲載するかどうかを決めます。</p>
+    <ol>
+      <li>自分で作ったもの、または使ってよいと許可されている素材だけを使ってください。他人のキャラクター・音楽・画像・フォントを無断で使わないでください</li>
+      <li>性的な表現、過度な暴力、差別や特定の人への攻撃を含むものは掲載しません</li>
+      <li>個人情報を集めたり、外部のサイトへ勝手に通信したり、広告や追跡を入れたりしないでください</li>
+      <li>遊ぶ人の端末や yein に害を与えるプログラムを入れないでください</li>
+      <li>1投稿 100MB まで。ゲームの著作権は作者に残ります。投稿すると、yein で公開・表示するために必要な範囲（縮小・説明文の調整など）の利用を許可したことになります</li>
+      <li>管理者は理由を示さずに掲載を見送ったり、掲載後に取り下げたりすることがあります。作者からの取り下げ依頼にも応じます</li>
+    </ol>
+  </div>
+
+  <h2>yein Hub</h2>
+  <!--HUB-->
+</main>
+</body>
+</html>

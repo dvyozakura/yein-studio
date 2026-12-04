@@ -18,3 +18,4 @@ test-results/
 *.sqlite-shm
 .DS_Store
 Thumbs.db
+hub/assets/

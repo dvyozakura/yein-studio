@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>プレビューの席 - yein Hub</title>
+<link rel="stylesheet" href="/play.css">
+</head>
+<body>
+<iframe id="game" title="ゲーム" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-pointer-lock allow-downloads" allow="autoplay; fullscreen; clipboard-write"></iframe>
+<div id="cover" class="cover">
+  <div class="cover-in">
+    <p id="coverTitle" class="cover-title">つないでいます</p>
+    <p id="coverText" class="cover-text"></p>
+    <ol id="ranking" class="ranking" hidden></ol>
+    <button id="again" type="button" class="again" hidden>もう一度あそぶ</button>
+  </div>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script type="module" src="/play.js"></script>
+</body>
+</html>

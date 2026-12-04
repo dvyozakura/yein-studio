@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{NAME}}</title>
+<link rel="stylesheet" href="/game-base.css">
+<style>
+  .now { font-size: 18px; font-weight: 800; text-align: center; }
+  .row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+</style>
+</head>
+<body>
+<section class="screen on" id="s-play">
+  <div class="title">{{ICON}} {{NAME}}</div>
+  <div class="sub">順番に、数を 1〜3 つ進めます。<b>30 を言った人の負け。</b></div>
+  <div class="big" id="num">0</div>
+  <div class="now" id="now"></div>
+  <div class="row" id="moves">
+    <button class="btn" data-n="1">+1</button>
+    <button class="btn" data-n="2">+2</button>
+    <button class="btn" data-n="3">+3</button>
+  </div>
+  <div class="card list" id="members"></div>
+</section>
+
+<section class="screen" id="s-result">
+  <div class="title">結果</div>
+  <div class="sub" id="summary"></div>
+  <div class="spacer"></div>
+  <button class="btn ghost" id="again" hidden>もう一回</button>
+  <button class="btn" id="finish" hidden>ロビーに戻る</button>
+</section>
+
+<script src="/yein-sdk.js"></script>
+<script>
+// 「順番に1人ずつ」ひな形
+//  ・state に「いまの番の人（turn）」を入れる。番の人だけボタンが押せる
+//  ・ホストは、番ではない人から届いたものを無視する（ずる・押しまちがいを防ぐ）
+(async () => {
+  const yein = await Yein.connect();
+  const $ = (s) => document.querySelector(s);
+  const show = (id) => { document.querySelectorAll(".screen").forEach((e) => e.classList.remove("on")); $(id).classList.add("on"); };
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const alive = () => yein.players.filter((p) => p.connected); // いまつながっている人（切れた人は待たない）
+  const GOAL = 30;
+
+  // ---- 全員: state → 画面 ----
+  function applyState(s) {
+    if (!s) return;
+    if (s.phase === "play") {
+      show("#s-play");
+      $("#num").textContent = s.num;
+      const t = yein.player(s.turn);
+      const myTurn = s.turn === yein.me.id;
+      $("#now").textContent = myTurn ? "あなたの番です" : `${t ? t.name : "?"} の番`;
+      document.querySelectorAll("#moves button").forEach((b) => { b.disabled = !myTurn || s.num + Number(b.dataset.n) > GOAL; });
+      const box = $("#members"); box.innerHTML = "";
+      for (const id of s.order) {
+        const p = yein.player(id) || { name: "?", avatar: "?" };
+        const d = document.createElement("div"); d.className = "item" + (id === s.turn ? " on" : "");
+        d.innerHTML = `<span class="av">${esc(p.avatar)}</span><span class="grow">${esc(p.name)}</span><b>${id === s.turn ? "番" : ""}</b>`;
+        box.appendChild(d);
+      }
+    }
+    if (s.phase === "result") {
+      show("#s-result");
+      const p = yein.player(s.loser);
+      $("#summary").textContent = `${p ? p.name : "?"} が ${GOAL} を言いました。負け！`;
+    }
+  }
+  yein.on("state", applyState);
+  yein.on("players", () => applyState(yein.state));
+
+  document.querySelectorAll("#moves button").forEach((b) => { b.onclick = () => yein.action("move", { n: Number(b.dataset.n) }); });
+
+  // ---- ホストだけ: 進行とルール ----
+  if (yein.isHost) {
+    $("#again").hidden = false; $("#finish").hidden = false;
+    const start = () => { const order = alive().map((p) => p.id); yein.setState({ phase: "play", num: 0, order, turn: order[0] }); };
+    yein.on("action", ({ from, name, data }) => {
+      const s = yein.state;
+      if (name !== "move" || s?.phase !== "play" || from !== s.turn) return; // 番の人だけ
+      const n = Math.round(Number(data?.n));
+      if (!(n >= 1 && n <= 3) || s.num + n > GOAL) return;
+      const num = s.num + n;
+      if (num >= GOAL) return yein.setState({ phase: "result", loser: from, order: s.order });
+      // 次の番へ（切れている人は飛ばす）
+      let i = s.order.indexOf(from);
+      for (let k = 0; k < s.order.length; k++) { i = (i + 1) % s.order.length; const p = yein.player(s.order[i]); if (p && p.connected) break; }
+      yein.setState({ ...s, num, turn: s.order[i] });
+    });
+    $("#again").onclick = start;
+    $("#finish").onclick = () => {
+      const s = yein.state;
+      yein.end({ title: "{{NAME}} 結果", ranking: s.order.filter((id) => id !== s.loser).map((playerId) => ({ playerId, label: "勝ち" })).concat([{ playerId: s.loser, label: "負け" }]) });
+    };
+    if (!yein.state) start();
+  }
+  applyState(yein.state);
+})();
+</script>
+</body>
+</html>

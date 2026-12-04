@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{NAME}}のルール - yein</title>
+<meta name="description" content="{{DESC}}">
+<link rel="icon" href="/icon.svg?v=2" type="image/svg+xml">
+<link rel="stylesheet" href="/rule-base.css">
+</head>
+<body>
+<header class="rh"><a class="back" href="/">yein</a><span class="crumb">› ゲームのルール</span></header>
+<main class="rule">
+  <div class="hero">
+    <div class="icon">{{ICON}}</div>
+    <h1>{{NAME}}</h1>
+    <p class="lead">4つの中から正しい答えをえらぶクイズです。正しく、そして早く答えるほど高い点がもらえます。</p>
+    <ul class="meta"><li>👥 {{PLAYERS}}</li><li>⏱ 約{{MINUTES}}分</li>{{TAGS}}</ul>
+  </div>
+
+  <section>
+    <h2>勝ち負け</h2>
+    <div class="win"><b>全部の問題が終わったとき、点がいちばん高い人の勝ち</b>です。</div>
+  </section>
+
+  <section>
+    <h2>遊び方</h2>
+    <ol class="steps">
+      <li><b>問題を読む</b><p>全員に同じ問題と、4つの答えが出ます。</p></li>
+      <li><b>答えをえらぶ</b><p>15秒のあいだに、ひとつえらびます。えらび直しはできません。</p></li>
+      <li><b>答え合わせ</b><p>正しい答えと、みんなの点が出ます。ホストが次の問題へ進めます。</p></li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>コツ</h2>
+    <ul class="tips">
+      <li>すぐ答えると 100点、時間ぎりぎりだと 50点。まちがえると 0点です。</li>
+      <li>自信がないときは、少し考えてからでも点はもらえます。</li>
+    </ul>
+  </section>
+
+  <a class="play" href="/r/new?game={{ID}}">このゲームで部屋を作る</a>
+  <p class="rf">yein ・ <a href="/">トップへ</a></p>
+</main>
+</body>
+</html>

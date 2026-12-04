@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{NAME}}</title>
+<link rel="stylesheet" href="/game-base.css">
+<style>
+  .me { font-size: 18px; font-weight: 800; text-align: center; }
+</style>
+</head>
+<body>
+<!-- 画面は <section class="screen"> で分ける。class に on が付いた1つだけが見える -->
+<section class="screen on" id="s-main">
+  <div class="title">{{ICON}} {{NAME}}</div>
+  <div class="sub">{{DESC}}</div>
+  <div class="me" id="me"></div>
+  <div class="card list" id="members"></div>
+  <div class="big" id="count">0</div>
+  <button class="btn" id="tap">押す</button>
+  <div class="spacer"></div>
+  <button class="btn ghost" id="finish" hidden>ロビーに戻る</button>
+</section>
+
+<script src="/yein-sdk.js"></script>
+<script>
+// yein のゲームのきまり
+//  ・ホスト（部屋を作った人）の画面がゲームを進める。ホストが state（みんなの様子）を持ち、全員に配る
+//  ・ほかの人は yein.action(...) で「やったこと」をホストに送る
+//  ・全員、届いた state だけを見て画面を描く（とちゅうで切れた人が戻っても、同じ画面になる）
+(async () => {
+  const yein = await Yein.connect();
+  const $ = (s) => document.querySelector(s);
+  const show = (id) => { document.querySelectorAll(".screen").forEach((e) => e.classList.remove("on")); $(id).classList.add("on"); };
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const alive = () => yein.players.filter((p) => p.connected); // いまつながっている人（切れた人は待たない）
+
+  // ---- 全員: state → 画面 ----
+  function applyState(s) {
+    if (!s) return;
+    $("#count").textContent = s.count;
+    $("#me").textContent = `あなたは ${yein.me.avatar} ${yein.me.name}`;
+    const box = $("#members"); box.innerHTML = "";
+    for (const p of yein.players) {
+      const d = document.createElement("div"); d.className = "item";
+      d.innerHTML = `<span class="av">${esc(p.avatar)}</span><span class="grow">${esc(p.name)}</span><b>${s.taps[p.id] || 0}</b>`;
+      box.appendChild(d);
+    }
+  }
+  yein.on("state", applyState);
+  yein.on("players", () => applyState(yein.state)); // だれかが切れた・戻った
+
+  // ---- 全員: ボタンを押したら、ホストに知らせる ----
+  $("#tap").onclick = () => yein.action("tap", {});
+
+  // ---- ホストだけ: 進行 ----
+  if (yein.isHost) {
+    $("#finish").hidden = false;
+    yein.on("action", ({ from, name }) => {
+      if (name !== "tap") return;
+      const s = yein.state;
+      yein.setState({ count: s.count + 1, taps: { ...s.taps, [from]: (s.taps[from] || 0) + 1 } });
+    });
+    $("#finish").onclick = () => {
+      const s = yein.state;
+      const ranking = yein.players.map((p) => ({ playerId: p.id, n: s.taps[p.id] || 0 })).sort((a, b) => b.n - a.n).map((r) => ({ playerId: r.playerId, label: `${r.n}回` }));
+      yein.end({ title: "{{NAME}} 結果", ranking, text: `みんなで ${s.count} 回押しました` });
+    };
+    if (!yein.state) yein.setState({ count: 0, taps: {} }); // 最初の state
+  }
+  applyState(yein.state); // とちゅうから戻ったとき
+})();
+</script>
+</body>
+</html>

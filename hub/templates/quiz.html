@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{NAME}}</title>
+<link rel="stylesheet" href="/game-base.css">
+<style>
+  .q { font-size: 20px; font-weight: 800; line-height: 1.5; }
+  .choices { display: grid; gap: 8px; }
+  .choices button { padding: 14px 16px; font-size: 17px; font-weight: 800; text-align: left; border-radius: 14px; border: 2px solid var(--line); background: #fff; cursor: pointer; }
+  .choices button.on { border-color: var(--accent); background: #fff0f5; }
+  .choices button.right { border-color: var(--ok); background: #e6f8f5; }
+  .choices button.wrong { border-color: var(--danger); background: #fdecee; }
+  .choices button:disabled { cursor: default; color: inherit; }
+  #next { position: sticky; bottom: 12px; }
+  .meta { display: flex; justify-content: space-between; font-weight: 800; color: var(--ink-2); font-size: 14px; }
+</style>
+</head>
+<body>
+<section class="screen on" id="s-quiz">
+  <div class="meta"><span id="no"></span><span id="left"></span></div>
+  <div class="bar"><i id="bar" style="width:100%"></i></div>
+  <div class="q" id="q"></div>
+  <div class="choices" id="choices"></div>
+  <div class="sub" id="note"></div>
+  <div class="card list" id="scores" hidden></div>
+  <div class="spacer"></div>
+  <button class="btn" id="next" hidden>次の問題へ</button>
+</section>
+
+<section class="screen" id="s-result">
+  <div class="title">{{ICON}} 結果</div>
+  <div class="card list" id="ranking"></div>
+  <div class="spacer"></div>
+  <button class="btn ghost" id="again" hidden>もう一回</button>
+  <button class="btn" id="finish" hidden>ロビーに戻る</button>
+</section>
+
+<script src="/yein-sdk.js"></script>
+<script>
+// 「クイズ」ひな形（4つから選ぶ・早く正しく答えるほど高い点）
+//  ・問題は下の QUIZ に足すだけ。a は正しい答えの番号（0 が1つ目）
+//  ・正しい答えは、答え合わせのときまで state に入れない（入れると、全員の端末から見えてしまう）
+//  ・残り時間は、ホストが決めた「終わる時刻（endAt）」を各自が見て描く
+(async () => {
+  const yein = await Yein.connect();
+  const $ = (s) => document.querySelector(s);
+  const show = (id) => { document.querySelectorAll(".screen").forEach((e) => e.classList.remove("on")); $(id).classList.add("on"); };
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const alive = () => yein.players.filter((p) => p.connected); // いまつながっている人（切れた人は待たない）
+
+  const QUIZ = [
+    { q: "日本でいちばん高い山は？", c: ["富士山", "北岳", "槍ヶ岳", "阿蘇山"], a: 0 },
+    { q: "1年でいちばん日が長い日を何という？", c: ["春分", "夏至", "秋分", "冬至"], a: 1 },
+    { q: "トランプのカードは、ジョーカーをのぞいて何枚？", c: ["48枚", "50枚", "52枚", "54枚"], a: 2 },
+    { q: "サッカーで、1チームが同時に出せるのは何人？", c: ["9人", "10人", "11人", "12人"], a: 2 },
+    { q: "水がこおる温度は？（1気圧）", c: ["-10℃", "0℃", "4℃", "10℃"], a: 1 },
+  ];
+  const TIME_MS = 15000; // 1問の時間
+  const MAX_POINT = 100; // すぐ答えたときの点。時間がたつほど下がる（最低 50）
+
+  // ---- 全員: state → 画面 ----
+  let myPick = null, lastKey = null;
+  function applyState(s) {
+    if (!s) return;
+    if (s.phase === "result") {
+      show("#s-result");
+      const box = $("#ranking"); box.innerHTML = "";
+      rank(s.scores).forEach((r, i) => {
+        const p = yein.player(r.id) || { name: "?", avatar: "?" };
+        const d = document.createElement("div"); d.className = "item" + (i === 0 ? " win" : "");
+        d.innerHTML = `<b>${i + 1}</b><span class="av">${esc(p.avatar)}</span><span class="grow">${esc(p.name)}</span><b>${r.n}点</b>`;
+        box.appendChild(d);
+      });
+      return;
+    }
+    show("#s-quiz");
+    const key = s.round + ":" + s.no;
+    if (key !== lastKey) { lastKey = key; myPick = null; } // 新しい問題
+    const open = s.phase === "ask";
+    $("#no").textContent = `第${s.no + 1}問 / ${s.total}問`;
+    $("#q").textContent = s.q;
+    const box = $("#choices"); box.innerHTML = "";
+    s.c.forEach((text, i) => {
+      const b = document.createElement("button"); b.textContent = text;
+      if (open) { if (myPick === i) b.className = "on"; b.disabled = myPick != null; b.onclick = () => { myPick = i; yein.action("answer", { i }); applyState(yein.state); }; }
+      else { b.disabled = true; b.className = i === s.answer ? "right" : (s.picks[yein.me.id] === i ? "wrong" : ""); }
+      box.appendChild(b);
+    });
+    const mine = open ? null : s.picks[yein.me.id];
+    $("#note").textContent = open ? (myPick != null ? `答えました（${s.done.length} / ${alive().length}人）` : "答えをえらぼう") : mine == null ? "時間切れ…" : mine === s.answer ? `正解！ +${s.gained[yein.me.id] || 0}点` : "ざんねん…";
+    const sc = $("#scores"); sc.hidden = open; sc.innerHTML = "";
+    if (!open) for (const r of rank(s.scores)) {
+      const p = yein.player(r.id) || { name: "?", avatar: "?" };
+      const d = document.createElement("div"); d.className = "item" + (s.picks[r.id] === s.answer ? " on" : "");
+      d.innerHTML = `<span class="av">${esc(p.avatar)}</span><span class="grow">${esc(p.name)}</span><span class="sub">${s.gained[r.id] ? "+" + s.gained[r.id] : ""}</span><b>${r.n}点</b>`;
+      sc.appendChild(d);
+    }
+    $("#next").hidden = !(yein.isHost && !open);
+    $("#next").textContent = s.no + 1 >= s.total ? "結果を見る" : "次の問題へ";
+    tick();
+  }
+  const rank = (scores) => yein.players.map((p) => ({ id: p.id, n: scores[p.id] || 0 })).sort((a, b) => b.n - a.n);
+  // 残り時間のバー（終わる時刻から、各自の端末で計算する）
+  function tick() {
+    const s = yein.state;
+    if (!s || s.phase !== "ask") { $("#left").textContent = ""; $("#bar").style.width = "0%"; return; }
+    const left = Math.max(0, s.endAt - Date.now());
+    $("#left").textContent = `あと ${Math.ceil(left / 1000)}秒`;
+    $("#bar").style.width = (left / TIME_MS) * 100 + "%";
+  }
+  setInterval(tick, 200);
+  yein.on("state", applyState);
+  yein.on("players", () => applyState(yein.state));
+
+  // ---- ホストだけ: 進行とルール ----
+  if (yein.isHost) {
+    $("#again").hidden = false; $("#finish").hidden = false;
+    let answers = {}; // { 人: { i: 選んだ番号, at: 答えた時刻 } }。ホストだけが持つ
+    let order = [], round = yein.state?.round || 0;
+    const ask = (no, scores) => {
+      answers = {};
+      const item = QUIZ[order[no]];
+      yein.setState({ phase: "ask", round, no, total: order.length, order, q: item.q, c: item.c, endAt: Date.now() + TIME_MS, done: [], scores });
+    };
+    const start = () => { round++; order = QUIZ.map((_, i) => i).sort(() => Math.random() - 0.5); ask(0, {}); };
+    const reveal = () => {
+      const s = yein.state;
+      if (s?.phase !== "ask") return;
+      const item = QUIZ[order[s.no]];
+      const picks = {}, gained = {}, scores = { ...s.scores };
+      for (const [id, a] of Object.entries(answers)) {
+        picks[id] = a.i;
+        if (a.i !== item.a) continue;
+        const used = Math.min(1, Math.max(0, (a.at - (s.endAt - TIME_MS)) / TIME_MS));
+        gained[id] = Math.round(MAX_POINT - used * (MAX_POINT / 2)); // 早いほど高い
+        scores[id] = (scores[id] || 0) + gained[id];
+      }
+      yein.setState({ ...s, phase: "reveal", answer: item.a, picks, gained, scores });
+    };
+    yein.on("action", ({ from, name, data }) => {
+      const s = yein.state;
+      if (name !== "answer" || s?.phase !== "ask" || answers[from]) return; // 受付中だけ・1人1回
+      const i = Math.round(Number(data?.i));
+      if (!(i >= 0 && i < s.c.length) || Date.now() > s.endAt + 500) return;  // 届いた値は必ず確かめる
+      answers[from] = { i, at: Date.now() };
+      const done = Object.keys(answers);
+      if (alive().every((p) => done.includes(p.id))) reveal(); else yein.patchState({ done });
+    });
+    setInterval(() => { const s = yein.state; if (s?.phase === "ask" && Date.now() >= s.endAt) reveal(); }, 250); // 時間切れ
+    $("#next").onclick = () => {
+      const s = yein.state;
+      if (s?.phase !== "reveal") return;
+      if (s.no + 1 >= s.total) yein.setState({ phase: "result", round, scores: s.scores }); else ask(s.no + 1, s.scores);
+    };
+    $("#again").onclick = start;
+    $("#finish").onclick = () => yein.end({ title: "{{NAME}} 結果", ranking: rank(yein.state.scores || {}).map((r) => ({ playerId: r.id, label: `${r.n}点` })) });
+    // ホストが読み込み直すと answers が消えるので、出題中だったら同じ問題を出し直す
+    const s0 = yein.state;
+    if (!s0) start();
+    else if (s0.phase === "ask") { order = s0.order; ask(s0.no, s0.scores); }
+    else if (s0.order) order = s0.order;
+  }
+  applyState(yein.state);
+})();
+</script>
+</body>
+</html>

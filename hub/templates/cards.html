@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{NAME}}</title>
+<link rel="stylesheet" href="/game-base.css">
+<link rel="stylesheet" href="cards/cards.css">
+<style>
+  .table { display: flex; justify-content: center; align-items: center; gap: 14px; padding: 8px 0; --card-w: 104px; }
+  .table .arrow { font-size: 26px; font-weight: 900; color: var(--ink-2); }
+  .guess { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .meta { display: flex; justify-content: space-between; font-weight: 800; color: var(--ink-2); font-size: 14px; }
+  .note { text-align: center; font-weight: 800; min-height: 1.6em; }
+</style>
+</head>
+<body>
+<section class="screen on" id="s-play">
+  <div class="meta"><span id="no"></span><span id="left"></span></div>
+  <div class="sub">次のカードは、いまのカードより<b>大きい？ 小さい？</b>（A がいちばん小さく、K がいちばん大きい）</div>
+  <div class="table" id="table"></div>
+  <div class="note" id="note"></div>
+  <div class="guess" id="guess">
+    <button class="btn" data-g="high">大きい</button>
+    <button class="btn ok" data-g="low">小さい</button>
+  </div>
+  <div class="card list" id="scores"></div>
+  <div class="spacer"></div>
+  <button class="btn" id="next" hidden>次へ</button>
+</section>
+
+<section class="screen" id="s-result">
+  <div class="title">{{ICON}} 結果</div>
+  <div class="card list" id="ranking"></div>
+  <div class="spacer"></div>
+  <button class="btn ghost" id="again" hidden>もう一回</button>
+  <button class="btn" id="finish" hidden>ロビーに戻る</button>
+</section>
+
+<script src="/yein-sdk.js"></script>
+<script src="cards/cards.js"></script>
+<script>
+// 「トランプ」ひな形（みんなでハイ＆ロー）
+//  ・カードの絵と道具は cards フォルダ（Hub の素材）。Cards.deck() で山札、Cards.shuffle() で切る、Cards.el("h10") で絵を出す
+//  ・山札はホストだけが持つ。次のカードは、めくるときまで state に入れない（入れると、全員の端末から見えてしまう）
+(async () => {
+  const yein = await Yein.connect();
+  const $ = (s) => document.querySelector(s);
+  const show = (id) => { document.querySelectorAll(".screen").forEach((e) => e.classList.remove("on")); $(id).classList.add("on"); };
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const alive = () => yein.players.filter((p) => p.connected); // いまつながっている人（切れた人は待たない）
+  const ROUNDS = 7;
+
+  // ---- 全員: state → 画面 ----
+  let myGuess = null, lastKey = null;
+  const rank = (scores) => yein.players.map((p) => ({ id: p.id, n: scores[p.id] || 0 })).sort((a, b) => b.n - a.n);
+  function applyState(s) {
+    if (!s) return;
+    if (s.phase === "result") {
+      show("#s-result");
+      const box = $("#ranking"); box.innerHTML = "";
+      rank(s.scores).forEach((r, i) => {
+        const p = yein.player(r.id) || { name: "?", avatar: "?" };
+        const d = document.createElement("div"); d.className = "item" + (i === 0 ? " win" : "");
+        d.innerHTML = `<b>${i + 1}</b><span class="av">${esc(p.avatar)}</span><span class="grow">${esc(p.name)}</span><b>${r.n}点</b>`;
+        box.appendChild(d);
+      });
+      return;
+    }
+    show("#s-play");
+    const key = s.round + ":" + s.no;
+    if (key !== lastKey) { lastKey = key; myGuess = null; }
+    const open = s.phase === "guess";
+    $("#no").textContent = `${s.no + 1} / ${ROUNDS}回目`;
+    $("#left").textContent = `山札 ${s.left}枚`;
+    // 場: いまのカードと、次のカード（めくるまでは裏）
+    const table = $("#table"); table.innerHTML = "";
+    table.append(Cards.el(s.card));
+    const arrow = document.createElement("span"); arrow.className = "arrow"; arrow.textContent = "→"; table.append(arrow);
+    table.append(open ? Cards.el(null, { back: "pink" }) : Cards.el(s.next));
+    const mine = open ? myGuess : s.guesses[yein.me.id];
+    document.querySelectorAll("#guess button").forEach((b) => { b.disabled = !open || myGuess != null; b.style.outline = mine === b.dataset.g ? "4px solid var(--accent-2)" : ""; });
+    $("#note").textContent = open ? (myGuess ? `答えました（${s.done.length} / ${alive().length}人）` : "どっち？") : s.answer === "same" ? "同じ数！ 全員はずれ" : mine == null ? "答えていません" : mine === s.answer ? "当たり！ +1点" : "はずれ…";
+    const sc = $("#scores"); sc.innerHTML = "";
+    for (const r of rank(s.scores)) {
+      const p = yein.player(r.id) || { name: "?", avatar: "?" };
+      const g = open ? (s.done.includes(r.id) ? "✓" : "…") : ({ high: "大きい", low: "小さい" }[s.guesses[r.id]] || "－");
+      const d = document.createElement("div"); d.className = "item" + (!open && s.guesses[r.id] === s.answer ? " on" : "");
+      d.innerHTML = `<span class="av">${esc(p.avatar)}</span><span class="grow">${esc(p.name)}</span><span class="sub">${g}</span><b>${r.n}点</b>`;
+      sc.appendChild(d);
+    }
+    $("#next").hidden = !(yein.isHost && !open);
+    $("#next").textContent = s.no + 1 >= ROUNDS ? "結果を見る" : "次へ";
+  }
+  yein.on("state", applyState);
+  yein.on("players", () => applyState(yein.state));
+  document.querySelectorAll("#guess button").forEach((b) => { b.onclick = () => { myGuess = b.dataset.g; yein.action("guess", { g: myGuess }); applyState(yein.state); }; });
+
+  // ---- ホストだけ: 進行とルール ----
+  if (yein.isHost) {
+    $("#again").hidden = false; $("#finish").hidden = false;
+    let deck = [], guesses = {}, round = yein.state?.round || 0; // deck と guesses は、ホストだけが持つ
+    const ask = (no, card, scores) => { guesses = {}; yein.setState({ phase: "guess", round, no, card, left: deck.length, done: [], scores }); };
+    const start = () => { round++; deck = Cards.shuffle(Cards.deck()); ask(0, deck.pop(), {}); };
+    const reveal = () => {
+      const s = yein.state;
+      if (s?.phase !== "guess") return;
+      const next = deck.pop();
+      const a = Cards.value(s.card), b = Cards.value(next);
+      const answer = b > a ? "high" : b < a ? "low" : "same";
+      const scores = { ...s.scores };
+      for (const [id, g] of Object.entries(guesses)) if (g === answer) scores[id] = (scores[id] || 0) + 1;
+      yein.setState({ ...s, phase: "reveal", next, answer, guesses, scores, left: deck.length });
+    };
+    yein.on("action", ({ from, name, data }) => {
+      const s = yein.state;
+      if (name !== "guess" || s?.phase !== "guess" || guesses[from]) return; // 受付中だけ・1人1回
+      if (data?.g !== "high" && data?.g !== "low") return;                    // 届いた値は必ず確かめる
+      guesses[from] = data.g;
+      const done = Object.keys(guesses);
+      if (alive().every((p) => done.includes(p.id))) reveal(); else yein.patchState({ done });
+    });
+    $("#next").onclick = () => {
+      const s = yein.state;
+      if (s?.phase !== "reveal") return;
+      if (s.no + 1 >= ROUNDS) yein.setState({ phase: "result", round, scores: s.scores }); else ask(s.no + 1, s.next, s.scores);
+    };
+    $("#again").onclick = start;
+    $("#finish").onclick = () => yein.end({ title: "{{NAME}} 結果", ranking: rank(yein.state.scores || {}).map((r) => ({ playerId: r.id, label: `${r.n}点` })) });
+    // ホストが読み込み直すと山札が消えるので、とちゅうだったら最初からやり直す
+    if (!yein.state || yein.state.phase !== "result") start();
+  }
+  applyState(yein.state);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{NAME}}のルール - yein</title>
+<meta name="description" content="{{DESC}}">
+<link rel="icon" href="/icon.svg?v=2" type="image/svg+xml">
+<link rel="stylesheet" href="/rule-base.css">
+</head>
+<body>
+<header class="rh"><a class="back" href="/">yein</a><span class="crumb">› ゲームのルール</span></header>
+<main class="rule">
+  <div class="hero">
+    <div class="icon">{{ICON}}</div>
+    <h1>{{NAME}}</h1>
+    <p class="lead">全員が 1〜10 の数をこっそり選びます。ほかの人とかぶらないように、できるだけ大きい数をねらうゲームです。</p>
+    <ul class="meta"><li>👥 {{PLAYERS}}</li><li>⏱ 約{{MINUTES}}分</li>{{TAGS}}</ul>
+  </div>
+
+  <section>
+    <h2>勝ち負け</h2>
+    <div class="win"><b>ほかの人とかぶらなかった数の中で、いちばん大きい数を選んだ人の勝ち</b>です。</div>
+  </section>
+
+  <section>
+    <h2>遊び方</h2>
+    <ol class="steps">
+      <li><b>数を選ぶ</b><p>1〜10 からひとつ選んで「これにする」を押します。ほかの人の数は見えません。</p></li>
+      <li><b>みんなを待つ</b><p>全員が出しそろうと結果に進みます。</p></li>
+      <li><b>結果</b><p>全員の数が出ます。かぶった数は負けになります。</p></li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>コツ</h2>
+    <ul class="tips">
+      <li>10 はみんながねらいます。あえて少し小さい数にするのも手です。</li>
+    </ul>
+  </section>
+
+  <a class="play" href="/r/new?game={{ID}}">このゲームで部屋を作る</a>
+  <p class="rf">yein ・ <a href="/">トップへ</a></p>
+</main>
+</body>
+</html>

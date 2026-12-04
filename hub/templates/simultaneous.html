@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{NAME}}</title>
+<link rel="stylesheet" href="/game-base.css">
+<style>
+  .choices { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+  .choices button { padding: 16px 0; font-size: 22px; font-weight: 800; border-radius: 14px; border: 2px solid var(--line); background: #fff; cursor: pointer; }
+  .choices button.on { border-color: var(--accent); background: #fff0f5; }
+</style>
+</head>
+<body>
+<section class="screen on" id="s-pick">
+  <div class="title">{{ICON}} {{NAME}}</div>
+  <div class="sub">1〜10 から、ひとつ選ぼう。<b>ほかの人とかぶらなかった中で、いちばん大きい数</b>の人が勝ち。</div>
+  <div class="choices" id="choices"></div>
+  <button class="btn" id="submit" disabled>これにする</button>
+</section>
+
+<section class="screen" id="s-wait">
+  <div class="title">出しました</div>
+  <div class="sub">みんなが選び終わるのを待っています</div>
+  <div class="card list" id="members"></div>
+  <div class="spacer"></div>
+  <button class="btn ghost" id="force" hidden>待たずに締め切る</button>
+</section>
+
+<section class="screen" id="s-result">
+  <div class="title">結果</div>
+  <div class="sub" id="summary"></div>
+  <div class="card list" id="ranking"></div>
+  <div class="spacer"></div>
+  <button class="btn ghost" id="again" hidden>もう一回</button>
+  <button class="btn" id="finish" hidden>ロビーに戻る</button>
+</section>
+
+<script src="/yein-sdk.js"></script>
+<script>
+// 「同時に出す」ひな形
+//  ・全員がこっそり選ぶ → そろったらホストが結果を出して、全員に配る
+//  ・選んだ数はホストだけが持つ（state に入れると全員に見えてしまうため）。state に入れるのは「だれが出し終わったか」だけ
+(async () => {
+  const yein = await Yein.connect();
+  const $ = (s) => document.querySelector(s);
+  const show = (id) => { document.querySelectorAll(".screen").forEach((e) => e.classList.remove("on")); $(id).classList.add("on"); };
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const alive = () => yein.players.filter((p) => p.connected); // いまつながっている人（切れた人は待たない）
+
+  // ---- 選ぶボタン ----
+  let mine = null, submitted = false, lastRound = null;
+  for (let n = 1; n <= 10; n++) {
+    const b = document.createElement("button"); b.textContent = n;
+    b.onclick = () => { mine = n; document.querySelectorAll("#choices button").forEach((x) => x.classList.toggle("on", x === b)); $("#submit").disabled = false; };
+    $("#choices").appendChild(b);
+  }
+  $("#submit").onclick = () => { if (mine == null) return; submitted = true; yein.action("pick", { n: mine }); show("#s-wait"); };
+
+  // ---- 全員: state → 画面 ----
+  function applyState(s) {
+    if (!s) return;
+    if (s.phase === "pick") {
+      if (s.round !== lastRound) { // 新しい回が始まったら、選び直せるようにする
+        lastRound = s.round; submitted = s.done.includes(yein.me.id); mine = null;
+        document.querySelectorAll("#choices button").forEach((x) => x.classList.remove("on")); $("#submit").disabled = true;
+      }
+      show(submitted ? "#s-wait" : "#s-pick");
+      const box = $("#members"); box.innerHTML = "";
+      for (const p of yein.players) {
+        const ok = s.done.includes(p.id);
+        const d = document.createElement("div"); d.className = "item" + (ok ? " on" : "");
+        d.innerHTML = `<span class="av">${esc(p.avatar)}</span><span class="grow">${esc(p.name)}</span><b>${ok ? "✓" : "…"}</b>`;
+        box.appendChild(d);
+      }
+    }
+    if (s.phase === "result") {
+      show("#s-result");
+      const w = s.winner ? yein.player(s.winner) : null;
+      $("#summary").textContent = w ? `${w.name} の勝ち！` : "全員かぶったので、勝ちなし";
+      const box = $("#ranking"); box.innerHTML = "";
+      for (const r of s.ranking) {
+        const p = yein.player(r.playerId) || { name: "?", avatar: "?" };
+        const d = document.createElement("div"); d.className = "item" + (r.playerId === s.winner ? " win" : "");
+        d.innerHTML = `<span class="av">${esc(p.avatar)}</span><span class="grow">${esc(p.name)}</span><b>${r.n}</b><span class="sub">${r.dup ? "かぶり" : ""}</span>`;
+        box.appendChild(d);
+      }
+    }
+  }
+  yein.on("state", applyState);
+  yein.on("players", () => applyState(yein.state));
+
+  // ---- ホストだけ: 進行とルール ----
+  if (yein.isHost) {
+    $("#force").hidden = false; $("#again").hidden = false; $("#finish").hidden = false;
+    let picks = {}, round = 0;
+    const startRound = () => { picks = {}; round++; yein.setState({ phase: "pick", round, done: [] }); };
+    const finishRound = () => {
+      const ids = Object.keys(picks);
+      if (!ids.length) return;
+      const count = {}; for (const id of ids) count[picks[id]] = (count[picks[id]] || 0) + 1;
+      const ranking = ids.map((playerId) => ({ playerId, n: picks[playerId], dup: count[picks[playerId]] > 1 })).sort((a, b) => (a.dup - b.dup) || (b.n - a.n));
+      const winner = ranking[0] && !ranking[0].dup ? ranking[0].playerId : null;
+      yein.setState({ phase: "result", round, ranking, winner });
+    };
+    yein.on("action", ({ from, name, data }) => {
+      if (name !== "pick" || yein.state?.phase !== "pick") return;       // 受け付ける時間の外は無視
+      const n = Math.round(Number(data?.n));
+      if (!(n >= 1 && n <= 10)) return;                                    // 届いた値は必ず確かめる
+      picks[from] = n;
+      const done = Object.keys(picks);
+      if (alive().every((p) => done.includes(p.id))) finishRound(); else yein.patchState({ done });
+    });
+    $("#force").onclick = finishRound;
+    $("#again").onclick = startRound;
+    $("#finish").onclick = () => {
+      const s = yein.state;
+      yein.end({ title: "{{NAME}} 結果", ranking: (s.ranking || []).map((r) => ({ playerId: r.playerId, label: `${r.n}${r.dup ? "（かぶり）" : ""}` })) });
+    };
+    if (!yein.state) startRound();
+  }
+  applyState(yein.state);
+})();
+</script>
+</body>
+</html>

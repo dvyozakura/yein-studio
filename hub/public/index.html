@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>yein Hub</title>
+<link rel="icon" href="/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/hub.css">
+<script src="/theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">本文へ進む</a>
+<header class="bar">
+  <a class="brand" href="/" data-link aria-label="yein Hub プロジェクトの一覧へ">
+    <svg viewBox="0 0 512 512" width="22" height="22" aria-hidden="true"><rect width="512" height="512" rx="130" fill="var(--accent)"/><g transform="translate(0 -6)"><path d="M168 150 L256 300 M344 150 L230 372 Q212 404 176 404" fill="none" stroke="#fff" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"/><circle cx="372" cy="356" r="30" fill="#fff"/></g></svg>
+    <span>Hub</span>
+  </a>
+  <nav id="menubar" class="menubar" role="menubar" aria-label="メニュー"></nav>
+  <div id="barTitle" class="bar-title"></div>
+  <div id="barTools" class="bar-tools"></div>
+</header>
+<main id="main" tabindex="-1"></main>
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+<noscript>yein Hub を使うには、ブラウザの JavaScript をオンにしてください。</noscript>
+<script type="module" src="/hub.js"></script>
+</body>
+</html>

@@ -5,6 +5,8 @@
   "type": "module",
   "description": "dev.yein.jp (game submissions) + play-dev.yein.jp (debug rooms) + yein Studio",
   "scripts": {
+    "hub": "node hub/hub.mjs",
+    "test:hub": "node hub/tests/hub-test.mjs",
     "test": "node Tools/test.mjs",
     "lint": "node Tools/lint.mjs",
     "smoke": "node Tools/smoke.mjs",

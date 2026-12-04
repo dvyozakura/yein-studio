@@ -1,0 +1,65 @@
+/* yein エンジンで作ったゲームの見た目（ゲームのフォルダに engine.css として写される）。
+   色や丸みは「見た目」の設定で変わる（--y-* の値）。もっと変えたいときは、自分の CSS を足せる。 */
+:root {
+  --y-accent: #ff5c8a; --y-bg: #fffdf7; --y-ink: #221a2b; --y-ink-2: #6b6075; --y-line: #e9dccb; --y-card: #ffffff;
+  --y-radius: 16px; --y-size: 16px; --y-ok: #2ec4b6; --y-win: #ffd166;
+  --y-font: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font-family: var(--y-font); font-size: var(--y-size); line-height: 1.6; background: var(--y-bg) center / cover no-repeat; color: var(--y-ink); min-height: 100dvh; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+button, input { font: inherit; color: inherit; }
+#yein-engine { min-height: 100dvh; display: flex; }
+.yscreen { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 16px; max-width: 640px; width: 100%; margin: 0 auto; }
+.yp { min-width: 0; }
+.yrow { display: flex; gap: 10px; align-items: stretch; }
+.yrow > .yp { flex: 1 1 0; }
+.yp-spacer.grow { flex: 1; }
+.yt { white-space: pre-wrap; overflow-wrap: anywhere; }
+.yt-title { font-weight: 900; font-size: 1.6em; line-height: 1.25; }
+.yt-big { font-weight: 900; font-size: 3.4em; line-height: 1.1; text-align: center; font-variant-numeric: tabular-nums; }
+.yt-small { font-size: .86em; color: var(--y-ink-2); }
+.yt-center { text-align: center; font-weight: 800; }
+.yt-box { background: var(--y-card); border: 1px solid var(--y-line); border-radius: var(--y-radius); padding: 14px 16px; }
+.ybtn { appearance: none; width: 100%; border: 0; cursor: pointer; border-radius: 999px; padding: 15px 20px; font-weight: 800; font-size: 1.1em; color: #fff; background: var(--y-accent); box-shadow: 0 5px 0 color-mix(in srgb, var(--y-accent) 70%, #000); transition: transform .06s, box-shadow .06s; -webkit-tap-highlight-color: transparent; user-select: none; }
+.ybtn:active { transform: translateY(3px); box-shadow: 0 2px 0 color-mix(in srgb, var(--y-accent) 70%, #000); }
+.ybtn:disabled { opacity: .5; box-shadow: none; transform: none; cursor: not-allowed; }
+.ybtn.ghost { background: var(--y-card); color: var(--y-ink); border: 2px solid var(--y-line); box-shadow: none; }
+.ybtn.small { width: auto; padding: 0 18px; font-size: 1em; box-shadow: none; border-radius: var(--y-radius); }
+.ybtn:focus-visible, .ychoice:focus-visible, .ycard:focus-visible, .yinput input:focus-visible { outline: 3px solid color-mix(in srgb, var(--y-accent) 60%, #fff); outline-offset: 2px; }
+.ychoices { display: grid; gap: 8px; }
+.ychoices.two { grid-template-columns: 1fr 1fr; }
+.ychoice { appearance: none; padding: 14px 16px; font-weight: 800; font-size: 1.05em; text-align: left; border-radius: var(--y-radius); border: 2px solid var(--y-line); background: var(--y-card); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.ychoice.on { border-color: var(--y-accent); background: color-mix(in srgb, var(--y-accent) 12%, var(--y-card)); }
+.ychoice:disabled { cursor: default; color: inherit; }
+.ychoice:disabled:not(.on) { opacity: .6; }
+.yinput { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.yinput input { min-width: 0; height: 52px; padding: 0 16px; border: 2px solid var(--y-line); border-radius: var(--y-radius); background: var(--y-card); font-size: 1.1em; }
+.yimg { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: var(--y-radius); }
+.ytimer { height: 10px; background: var(--y-line); border-radius: 999px; overflow: hidden; }
+.ytimer > i { display: block; height: 100%; background: var(--y-accent); transition: width .2s linear; }
+.yp-timer > span { display: block; margin-top: 4px; font-size: .86em; font-weight: 800; color: var(--y-ink-2); text-align: right; font-variant-numeric: tabular-nums; min-height: 1.4em; }
+.ylist { display: flex; flex-direction: column; gap: 8px; }
+.yitem { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--y-radius); background: var(--y-card); border: 2px solid var(--y-line); font-weight: 700; }
+.yitem.on { border-color: var(--y-accent); background: color-mix(in srgb, var(--y-accent) 10%, var(--y-card)); }
+.yitem.win { border-color: var(--y-win); background: color-mix(in srgb, var(--y-win) 22%, var(--y-card)); }
+.yitem.off { opacity: .5; }
+.yav { font-size: 1.35em; line-height: 1; }
+.ygrow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ysub { font-size: .86em; color: var(--y-ink-2); font-weight: 700; }
+.yno { width: 1.4em; text-align: center; color: var(--y-ink-2); }
+.pcard { width: var(--card-w, 72px); aspect-ratio: 240 / 336; height: auto; display: block; border-radius: 7% / 5%; box-shadow: 0 1px 2px rgba(40, 20, 30, .18), 0 6px 14px -8px rgba(40, 20, 30, .45); user-select: none; -webkit-user-drag: none; }
+.yhand { display: flex; justify-content: center; padding: 14px 6px 2px; min-height: 60px; }
+.ycard { appearance: none; border: 0; padding: 0; background: none; cursor: pointer; flex: 0 1 var(--card-w, 72px); min-width: 24px; border-radius: 6px; transition: transform .12s; -webkit-tap-highlight-color: transparent; }
+.ycard:last-child { flex-shrink: 0; }
+.ycard:not(:disabled):hover, .ycard:not(:disabled):focus-visible { transform: translateY(-10px); }
+.ycard:disabled { cursor: default; }
+.ypile { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; --card-w: 92px; }
+.yslot { width: var(--card-w, 92px); aspect-ratio: 240 / 336; border: 2px dashed var(--y-line); border-radius: 7% / 5%; }
+.yempty { margin: auto; padding: 18px; text-align: center; color: var(--y-ink-2); font-size: .9em; }
+/* Hub の編集画面だけで使う印 */
+.yhidden { opacity: .38; }
+.yscreen [data-part] { position: relative; }
+.ysel { outline: 2px solid #d42a60; outline-offset: 4px; border-radius: 6px; }
+.yp-spacer.ysel, .yscreen.design .yp-spacer { min-height: 14px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
