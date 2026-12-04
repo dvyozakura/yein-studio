@@ -1,19 +1,14 @@
 {
-  "name": "yein-dev",
-  "version": "0.1.0",
+  "name": "yein-studio",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "dev.yein.jp (game submissions) + play-dev.yein.jp (debug rooms) + yein Studio",
+  "description": "yein Hub（yein のゲームを作る道具）と yein開発ポータル（dev.yein.jp）",
   "scripts": {
     "hub": "node hub/hub.mjs",
-    "test:hub": "node hub/tests/hub-test.mjs",
-    "test": "node Tools/test.mjs",
-    "lint": "node Tools/lint.mjs",
-    "smoke": "node Tools/smoke.mjs",
-    "e2e": "node Tools/e2e.mjs",
-    "check-ports": "node Tools/check-ports.mjs"
+    "depot": "node depot/depot.mjs"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=22"
   }
 }

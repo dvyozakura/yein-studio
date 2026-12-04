@@ -19,3 +19,26 @@ test-results/
 .DS_Store
 Thumbs.db
 hub/assets/
+
+# 開発の進め方に関するもの（公開の git には入れない。手元にだけ置く）
+/CLAUDE.md
+/.claude/
+/Docs/
+/overnight.ps1
+
+# テスト（手元でだけ使う）
+/hub/tests/
+/depot/tests/
+/tests/
+/tests-e2e/
+
+# 11月の古い形（もう使っていない。手元にだけ残す）
+/server/
+/studio/
+/play-public/
+/shared/
+/public/
+/Tools/
+/releases/
+/start.bat
+/.env.example
