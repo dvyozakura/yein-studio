@@ -1,5 +1,13 @@
 # PROGRESS(先頭が最新)
 
+## 2026-12-05 その9: yein開発ポータルを裏で動かす・作り方の説明に共通の素材
+- **`start-depot.bat` は、窓を出さずに裏で動かす形にした。** 押すと、2秒ほどで「裏で動かしました」と出て、窓は自分で閉じる。様子は `Logs\depot.log`、まちがいは `Logs\depot-error.log`。
+- **止めるときは `stop-depot.bat`**（`start-depot.bat` が `Logs\depot.pid` に覚えた番号の node だけを止める）。もう動いているときにもう一度 `start-depot.bat` を押すと、「起動できませんでした」と出る（番号が使われているため）。
+- 本番の `skills/yein-game/SKILL.md` に、共通の素材（`/yein-assets.js`）の使い方を足した（Hub の写しと同じ文）。
+
+**人が確認すること**
+- bat は、こちらでは動かせない（Windows が無い）。はじめて押したとき、ちゃんと裏で動くか・`stop-depot.bat` で止まるかを見てほしい。パソコンを起動し直したら、もう一度 `start-depot.bat` を押す。
+
 ## 2026-12-04 その8: 共通の素材（/yein-assets.js）・本番のゲーム12本の描き直し・yein開発ポータル
 人の指示: 「トランプ・サイコロ・チップを使っているゲームを、共通の素材で作り直して」「dev.yein.jp は yein開発ポータルという名前に。favicon もほしい」。
 

@@ -7,7 +7,17 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-echo yein の倉庫（dev.yein.jp）を起動します。止めるときは Ctrl+C。
-echo 設定は .env に書きます（ADMIN_LOGIN / YEIN_GAMES_DIR / YEIN_URL / PORT_DEV / DATA_DIR）。
-node depot\depot.mjs
-pause
+if not exist Logs mkdir Logs
+rem yein開発ポータル（dev.yein.jp）を、窓を出さずに裏で動かす。止めるときは stop-depot.bat
+rem 設定は .env に書く（ADMIN_LOGIN / YEIN_GAMES_DIR / YEIN_URL / PORT_DEV / DATA_DIR）
+powershell -NoProfile -Command "$p = Start-Process -FilePath node -ArgumentList 'depot\depot.mjs' -WindowStyle Hidden -RedirectStandardOutput 'Logs\depot.log' -RedirectStandardError 'Logs\depot-error.log' -PassThru; Start-Sleep -Seconds 2; if ($p.HasExited) { exit 1 }; Set-Content -Path 'Logs\depot.pid' -Value $p.Id"
+if errorlevel 1 (
+  echo 起動できませんでした。もう動いているか、設定がまちがっているかもしれません。
+  echo くわしくは Logs\depot-error.log を見てください。
+  type Logs\depot-error.log
+  pause
+  exit /b 1
+)
+echo yein開発ポータルを、裏で動かしました。この窓は閉じてかまいません。
+echo 止めるときは stop-depot.bat、様子は Logs\depot.log で見られます。
+timeout /t 5 >nul
