@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { startHub } from "../hub.mjs";
+const HUB_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "yein-hub-test-"));
 const hub = await startHub({ home, port: 0, quiet: true, lanAddresses: ["127.0.0.1"] });
@@ -243,7 +244,7 @@ try {
 
   console.log("11. 素材・遊び方ページ・画像");
   r = await send("POST", `/api/projects/${P}/packs`, { pack: "cards" }); j = await r.json();
-  ok(j.ok && fs.existsSync(path.join(pdir, "cards", "sA.svg")) && fs.existsSync(path.join(pdir, "cards", "cards.js")) && fs.readdirSync(path.join(pdir, "cards")).filter((f) => f.endsWith(".svg")).length === 57, "トランプ（52枚+ジョーカー2+裏3）と道具が入る");
+  ok(j.ok && fs.existsSync(path.join(pdir, "cards", "sA.svg")) && fs.existsSync(path.join(pdir, "cards", "cards.js")) && fs.readdirSync(path.join(pdir, "cards")).filter((f) => f.endsWith(".svg")).length === 111, "トランプ（52枚+ジョーカー2+裏3、小さく出す用 54枚）と道具が入る");
   r = await send("POST", `/api/projects/${P}/packs`, { pack: "../x" }); ok(r.status === 400, "知らない素材は断る");
   ok((await probs()).every((x) => x.level !== "error"), "トランプを入れても、チェックで止まらない");
   r = await get(`/api/projects/${P}/rule`); j = await r.json();
@@ -287,6 +288,42 @@ try {
   ok(j.ok && j.project.screens[0].parts[0].w === "half" && !("w" in j.project.screens[0].parts[1]), "部品の横幅（半分）が残り、知らない値は落とす");
   r = await fetch(hub.url + "/api/projects/st-row/images?dir=img", { method: "POST", headers: { "Content-Type": "image/png", "X-Yein-Hub": "1", "X-File-Name": "Title.png" }, body: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]) }); j = await r.json();
   ok(j.ok && j.src.startsWith("img/") && fs.existsSync(path.join(home, "st-row", j.src)), "エンジンの画像は img フォルダに入る");
+
+  console.log("11e. 共通の素材（/yein-assets.js）");
+  {
+    r = await get("/yein-assets.js"); const code = await r.text();
+    ok(r.status === 200 && (r.headers.get("content-type") || "").includes("javascript") && code.includes("YeinAssets"), "ゲームから /yein-assets.js を読める");
+    await import("../runtime/yein-assets.js"); const A = globalThis.YeinAssets;
+    ok(A.code("♥", 10) === "h10" && A.code("s", "A") === "sA" && A.code("d", 13) === "dK" && A.code("x", 1) === null, "マークと数から、カードの名前を作れる");
+    const full = A.svg.card("sA"), small = A.svg.card("sA", { small: true });
+    ok(full.startsWith("<svg") && small.startsWith("<svg") && full !== small && A.svg.card("zz").includes("pattern"), "ふつうのカード・小さく出す用・裏を描ける");
+    ok(A.cardHTML("h10").includes('alt="ハートの10"') && A.cardHTML(null).includes("ya-down") && A.dieHTML(3).includes("ya-die") && A.chipHTML(100).includes("ya-chip") && A.cardSrc("sA") === A.cardSrc("sA"), "img の形で出せる（同じ絵は覚えておく）");
+    ok(fs.readFileSync(path.join(HUB_DIR, "assets", "cards", "sA.svg"), "utf8") === full && fs.existsSync(path.join(HUB_DIR, "assets", "cards", "small-h10.svg")) && fs.existsSync(path.join(HUB_DIR, "assets", "chips", "chip-1000.svg")), "配るファイルの絵と、/yein-assets.js の絵が同じ");
+  }
+
+  console.log("11d. 新しい版の知らせ");
+  {
+    const { VERSION } = await import("../hub.mjs");
+    ok(JSON.parse(fs.readFileSync(new URL("../version.json", import.meta.url), "utf8")).version === VERSION, "version.json と Hub の版が同じ");
+    let answer = { version: "99.0.0", notes: "あたらしい\u0007もの", url: "https://github.com/dvyozakura/yein-studio" }, hits = 0;
+    const http = await import("node:http");
+    const up = http.createServer((q, s2) => { hits++; s2.setHeader("Content-Type", "application/json"); s2.end(typeof answer === "string" ? answer : JSON.stringify(answer)); });
+    await new Promise((res) => up.listen(0, "127.0.0.1", res));
+    const home2 = fs.mkdtempSync(path.join(os.tmpdir(), "yein-hub-up-"));
+    const hub2 = await startHub({ home: home2, port: 0, quiet: true, updateUrl: `http://127.0.0.1:${up.address().port}/version.json` });
+    const g2 = async (p) => (await fetch(hub2.url + p)).json();
+    let u = await g2("/api/update"); ok(u.checked && u.newer && u.latest === "99.0.0" && u.current === VERSION && u.url.startsWith("https://github.com/") && !u.notes.includes("\u0007"), "新しい版があると知らせる");
+    u = await g2("/api/update"); ok(u.newer && hits === 1, "続けて聞いても、外へは1回しか聞かない");
+    answer = { version: "99.0.0", url: "https://evil.example/x" }; u = await g2("/api/update?force=1"); ok(u.newer && u.url === "", "知らない行き先は付けない");
+    answer = { version: VERSION }; u = await g2("/api/update?force=1"); ok(u.checked && !u.newer, "同じ版なら知らせない");
+    answer = "<html>こわれた"; u = await g2("/api/update?force=1"); ok(u.ok && !u.checked && !u.newer, "読めない返事でも止まらない");
+    answer = { version: "1.2.3; x" }; u = await g2("/api/update?force=1"); ok(!u.checked, "版の形でないものは使わない");
+    await fetch(hub2.url + "/api/settings", { method: "PUT", headers: H, body: JSON.stringify({ updateCheck: false }) });
+    const before = hits; u = await g2("/api/update"); ok(u.auto === false && !u.checked && hits === before, "自動で確かめるのを止められる");
+    await hub2.close(); await new Promise((res) => up.close(res));
+    const hub3 = await startHub({ home: fs.mkdtempSync(path.join(os.tmpdir(), "yein-hub-up3-")), port: 0, quiet: true, updateUrl: "http://127.0.0.1:1/none" });
+    u = await (await fetch(hub3.url + "/api/update?force=1")).json(); ok(u.ok && !u.checked, "つながらないときは、だまって何も出さない"); await hub3.close();
+  }
 
   console.log("11c. スマホで試す（同じ Wi-Fi の入口）");
   j = await (await get("/api/lan")).json(); ok(j.ok && j.on === false, "はじめは入口が閉じている");

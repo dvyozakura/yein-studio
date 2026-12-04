@@ -102,7 +102,7 @@ export function createLan({ projects, rooms, publicDir, runtimeDir, quiet = true
     // 席のページ（中身は Hub のものと同じ。合言葉が無いと部屋には入れない）
     if (p === "/play.html") return file(res, path.join(publicDir, "play.html"), { csp: `default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://${host}; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'` });
     if (p === "/play.js" || p === "/play.css") return file(res, path.join(publicDir, p.slice(1)));
-    if (p === "/yein-sdk.js" || p === "/game-base.css" || p === "/rule-base.css") return file(res, path.join(runtimeDir, p.slice(1)), { game: true });
+    if (p === "/yein-sdk.js" || p === "/yein-assets.js" || p === "/game-base.css" || p === "/rule-base.css") return file(res, path.join(runtimeDir, p.slice(1)), { game: true });
     // いま試しているプロジェクトのファイルだけ（下書きの *.yein.json は出さない）
     const g = /^\/games\/([a-z0-9-]+)\/(.*)$/.exec(p);
     if (g && cur && g[1] === cur.project && !/\.yein\.json$/i.test(g[2])) {

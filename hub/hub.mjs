@@ -25,7 +25,10 @@ import { createLan } from "./lib/lan.mjs";
 import { ensureAssets } from "./tools/make-assets.mjs";
 import { createDepotClient } from "./lib/depot-client.mjs";
 
-export const VERSION = "0.1.0";
+export const VERSION = "0.2.0"; // hub/version.json と同じにする（テストで確かめる）
+const UPDATE_URL = "https://raw.githubusercontent.com/dvyozakura/yein-studio/master/hub/version.json"; // 新しい版の知らせ（公開している git の中のファイル）
+const UPDATE_LINKS = new Set(["github.com", "dev.yein.jp", "yein.jp"]); // 知らせに付ける行き先は、ここだけ
+const newer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(HERE, "public");
 const RUNTIME = path.join(HERE, "runtime");
@@ -38,7 +41,7 @@ const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; cha
 // プレビューのときだけ、ゲームの先頭に入れる小さな部品。エラーと console を Hub のログへ送る（ゲームのフォルダは書き換えない）
 const LOG_TAP = `<script>(function(){var P=window.parent;if(!P||P===window)return;function S(l,a){try{var t=[].map.call(a,function(x){if(x instanceof Error)return x.stack||x.message;if(typeof x==="object"){try{return JSON.stringify(x)}catch(e){return String(x)}}return String(x)}).join(" ");P.postMessage({yeinHubLog:true,level:l,text:t.slice(0,2000)},"*")}catch(e){}}["log","info","warn","error"].forEach(function(l){var o=console[l];console[l]=function(){S(l,arguments);return o.apply(console,arguments)}});window.addEventListener("error",function(e){S("error",[(e.message||"エラー")+(e.filename?" ("+(String(e.filename).split("/").pop().split("?")[0]||"index.html")+":"+e.lineno+")":"")])});window.addEventListener("unhandledrejection",function(e){S("error",["Promise: "+(e.reason&&(e.reason.stack||e.reason.message)||e.reason)])})})();</script>`;
 
-export async function startHub({ home = process.env.YEIN_HUB_HOME || path.join(os.homedir(), "Documents", "yein-projects"), port = process.env.YEIN_HUB_PORT ?? 4717, quiet = false, depotUrl = process.env.YEIN_DEPOT_URL || "https://dev.yein.jp", lanAddresses = null } = {}) {
+export async function startHub({ home = process.env.YEIN_HUB_HOME || path.join(os.homedir(), "Documents", "yein-projects"), port = process.env.YEIN_HUB_PORT ?? 4717, quiet = false, depotUrl = process.env.YEIN_DEPOT_URL || "https://dev.yein.jp", lanAddresses = null, updateUrl = process.env.YEIN_HUB_UPDATE_URL || UPDATE_URL } = {}) {
   port = Number(port);
   if (!Number.isInteger(port) || port < 0 || port > 65535 || BANNED_PORTS.has(port)) throw new Error(`ポート ${port} は使えません`);
   ensureAssets(); // 配る素材（トランプなど）が無ければ作る
@@ -55,6 +58,27 @@ export async function startHub({ home = process.env.YEIN_HUB_HOME || path.join(o
 
   let origin = ""; // http://127.0.0.1:<port>
   const lan = createLan({ projects, rooms, publicDir: PUBLIC, runtimeDir: RUNTIME, quiet, addresses: lanAddresses });
+  // 新しい版があるかを、公開している git のファイルで確かめる。送るものは無い（ファイルを1つ読むだけ）。
+  // 自動では 6時間に1回まで。設定で止められる。つながらないときは、だまって何も出さない。
+  let updateCache = null;
+  async function checkUpdate(force) {
+    const base = { ok: true, current: VERSION, auto: readSettings().updateCheck !== false };
+    if (!updateUrl || updateUrl === "off") return { ...base, off: true };
+    if (!force && !base.auto) return base;
+    if (!force && updateCache && Date.now() - updateCache.at < 6 * 3600 * 1000) return { ...base, ...updateCache.data };
+    let data = { checked: false };
+    try {
+      const r = await fetch(updateUrl, { signal: AbortSignal.timeout(4000), redirect: "error", headers: { Accept: "application/json" } });
+      const text = r.ok ? (await r.text()).slice(0, 4000) : "";
+      const j = text ? JSON.parse(text) : null;
+      if (j && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(String(j.version))) {
+        let link = ""; try { const u = new URL(String(j.url || "")); if (u.protocol === "https:" && UPDATE_LINKS.has(u.hostname)) link = u.href; } catch {}
+        data = { checked: true, latest: j.version, newer: newer(j.version, VERSION), notes: String(j.notes || "").replace(/[\u0000-\u001f]/g, " ").slice(0, 300), url: link };
+      }
+    } catch {}
+    if (data.checked) updateCache = { at: Date.now(), data };
+    return { ...base, ...data };
+  }
   const hostsOk = () => new Set([`127.0.0.1:${address.port}`, `localhost:${address.port}`]);
   let address = { port: 0 };
 
@@ -106,10 +130,13 @@ export async function startHub({ home = process.env.YEIN_HUB_HOME || path.join(o
     if (parts[0] === "settings" && m === "PUT") {
       const b = await readBody(req);
       const cur = readSettings();
+      if (typeof b.updateCheck === "boolean") cur.updateCheck = b.updateCheck;
       if (b.author && typeof b.author === "object") cur.author = { name: String(b.author.name ?? "").trim().slice(0, 40), id: String(b.author.id ?? "").trim().replace(/^@/, "").slice(0, 40) };
       writeSettings(cur);
       return json(res, { ok: true, settings: publicSettings() });
     }
+    // --- 新しい版の知らせ ---
+    if (parts[0] === "update" && m === "GET") return json(res, await checkUpdate(url.searchParams.get("force") === "1"));
     // --- スマホで試す（同じ Wi-Fi のスマホ用に、別の入口を開く）---
     if (parts[0] === "lan") {
       if (parts.length === 1 && m === "GET") return json(res, lan.info());
@@ -261,7 +288,7 @@ export async function startHub({ home = process.env.YEIN_HUB_HOME || path.join(o
       if (p.startsWith("/api/")) return await api(req, res, url);
       if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "使えない頼み方です", "text/plain; charset=utf-8");
       // ゲームから読む共通の部品（本番と同じ場所）
-      if (p === "/yein-sdk.js" || p === "/game-base.css" || p === "/rule-base.css") return serveFile(res, path.join(RUNTIME, p.slice(1)), { sandboxed: true });
+      if (p === "/yein-sdk.js" || p === "/yein-assets.js" || p === "/game-base.css" || p === "/rule-base.css") return serveFile(res, path.join(RUNTIME, p.slice(1)), { sandboxed: true });
       // プロジェクトのファイル（本番と同じ /games/<id>/...）
       const g = /^\/games\/([a-z0-9-]+)\/(.*)$/.exec(p);
       if (g) {

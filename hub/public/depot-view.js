@@ -43,11 +43,11 @@ export function depotView(root, { go }) {
   function draw() {
     box.textContent = "";
     box.append(h("section", { class: "doc-sec" }, h("h1", { style: "font-size:22px" }, "投稿と審査"), h("p", { class: "doc-lead" }, "作ったゲームを yein に出す所です。投稿するのは「リリース」（プロジェクトを開いて、まん中の「リリース」の場面で作ります）。管理者が遊んで確かめてから、yein に並びます。")));
-    if (!me.ok) { box.append(h("div", { class: "callout bad" }, h("b", {}, "倉庫の様子を読めませんでした"), h("p", {}, me.error || ""), h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: load }, icon("refresh"), "もう一度")))); return; }
+    if (!me.ok) { box.append(h("div", { class: "callout bad" }, h("b", {}, "yein開発ポータルの様子を読めませんでした"), h("p", {}, me.error || ""), h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: load }, icon("refresh"), "もう一度")))); return; }
     // ---- アカウント ----
     box.append(h("section", { class: "doc-sec" }, h("h2", {}, "アカウント"),
       me.user ? h("div", { class: "row" }, h("span", {}, h("b", {}, me.user.loginId), " としてログイン中", me.user.admin ? h("span", { class: "chip host", style: "margin-left:8px" }, "管理者") : null), h("span", { style: "flex:1" }), h("button", { class: "btn quiet", type: "button", onclick: () => act("/depot/logout", {}, "ログアウトしました") }, "ログアウト")) : [me.expired ? h("p", { class: "doc-note" }, "ログインの期限が切れました。もう一度ログインしてください。") : null, loginForm(() => { toast("ログインしました"); load(); })],
-      h("p", { class: "doc-note" }, "倉庫の場所: ", h("code", {}, me.url))));
+      h("p", { class: "doc-note" }, "yein開発ポータルの場所: ", h("code", {}, me.url))));
     if (!me.user) return;
     // ---- 自分の投稿 ----
     box.append(h("section", { class: "doc-sec" }, h("h2", {}, "自分の投稿"),
@@ -63,7 +63,7 @@ export function depotView(root, { go }) {
     });
     box.append(h("section", { class: "doc-sec" }, h("h2", {}, "審査（管理者）"),
       h("p", { class: "doc-lead" }, "「ダウンロードして試す」で、この Hub にプロジェクト（review-…）として入り、ふつうのプレビューで遊べます。ゲームは囲いの中で動きます。決めたら、試した写しは消えます。"),
-      admin.canPublish ? null : h("div", { class: "callout bad" }, h("b", {}, "倉庫に YEIN_GAMES_DIR が決まっていないので、掲載はできません")),
+      admin.canPublish ? null : h("div", { class: "callout bad" }, h("b", {}, "yein開発ポータルに YEIN_GAMES_DIR が決まっていないので、掲載はできません")),
       pend.length ? h("ul", { class: "hist review" }, pend) : h("p", { class: "doc-note" }, "待っている投稿はありません。")));
     // ---- ゲームごとの設定 ----
     const games = admin.games.map((g) => {
@@ -75,7 +75,7 @@ export function depotView(root, { go }) {
     box.append(h("section", { class: "doc-sec" }, h("h2", {}, "ゲームごとの設定（管理者）"), h("p", { class: "doc-lead" }, "「直接公開」にすると、そのゲームの更新は、チェックを通ればそのまま yein に出ます（新しいゲームと、yoin を使うゲームは、いつも審査あり）。容量は 1GB（1024MB）まで上げられます。"), games.length ? h("ul", { class: "hist review" }, games) : h("p", { class: "doc-note" }, "まだゲームはありません。")));
     box.append(h("section", { class: "doc-sec" }, h("h2", {}, "記録"), admin.log.length ? h("ul", { class: "plain log-plain" }, admin.log.slice(0, 30).map((l) => h("li", {}, h("span", { class: "num" }, fmtDate(l.at)), " ", h("b", {}, l.who), " ", l.what, " ", l.detail))) : h("p", { class: "doc-note" }, "まだ記録はありません。")));
   }
-  box.append(h("p", { class: "loading" }, "倉庫の様子を読み込んでいます"));
+  box.append(h("p", { class: "loading" }, "yein開発ポータルの様子を読み込んでいます"));
   load();
   return { destroy() { dead = true; } };
 }

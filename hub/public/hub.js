@@ -109,8 +109,11 @@ const helpMenu = () => ({ label: "ヘルプ", items: [
   { label: "yein のゲームの作り方", soon: true },
   { label: "AI とつなぐ（MCP）", run: () => go("/mcp") },
   { sep: true },
+  { label: "新しい版があるか確かめる", run: async () => { const r = await api("GET", "/update?force=1"); update = r; toast(!r.checked ? "確かめられませんでした（ネットにつながっていないかもしれません）" : r.newer ? `新しい yein Hub ${r.latest} があります` : `いまの yein Hub ${r.current} が、いちばん新しい版です`, !r.checked); if (location.pathname === "/") route(); } },
+  { label: "起動したとき、自動で確かめる", checked: () => hub.settings.updateCheck !== false, run: async () => { const v = hub.settings.updateCheck === false; const r = await api("PUT", "/settings", { updateCheck: v }); if (r.ok) hub.settings = { ...hub.settings, updateCheck: v }; } },
   { label: `yein Hub ${hub.version}`, disabled: true },
 ] });
+let update = null; // 新しい版の知らせ（/api/update の返事）
 
 // ---------- 行き先 ----------
 let hub = { version: "", home: "", templates: [], settings: {} };
@@ -161,6 +164,11 @@ async function homeView(main) {
   if (location.pathname !== "/") return;
   box.textContent = "";
   if (!r.ok) { box.append(h("div", { class: "problem" }, h("h1", {}, "一覧を読み込めませんでした"), h("p", {}, r.error), h("button", { class: "btn", type: "button", onclick: route }, icon("refresh"), "もう一度"))); return; }
+  if (update === null) api("GET", "/update").then((u) => { update = u || {}; if (u?.newer && location.pathname === "/") route(); }); // はじめに1回だけ確かめる（止めてあれば何もしない）
+  if (update?.newer) box.append(h("div", { class: "callout update", role: "status" },
+    h("b", {}, `新しい yein Hub ${update.latest} があります（いまは ${update.current}）`),
+    update.notes ? h("p", {}, update.notes) : null,
+    h("div", { class: "row" }, update.url ? h("a", { class: "btn", href: update.url, target: "_blank", rel: "noopener noreferrer" }, "受け取る場所を開く") : null, h("button", { class: "btn quiet", type: "button", onclick: () => { update = { ...update, newer: false }; route(); } }, "あとで"))));
   box.append(h("div", { class: "home-head" },
     h("div", {}, h("h1", {}, "プロジェクト"),
       h("div", { class: "where" }, icon("folder"), h("code", {}, r.home), h("button", { class: "btn quiet", type: "button", style: "height:24px;padding:0 8px", onclick: revealHome }, "開く"))),

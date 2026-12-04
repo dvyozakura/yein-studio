@@ -2,7 +2,7 @@
 - **yein**(https://yein.jp)は、自宅の Windows PC で動くパーティーゲームのポータル。本番のコードは `C:\Users\izumi shota\Documents\yein\`。
 - このフォルダ(yein-dev)は、**yein のゲームを作って投稿するための道具**を作る場所。2026-12 に作り直した。設計は `Docs/REDESIGN.md`。
   1. **yein Hub**(`hub/`): ゲームを作る人の PC で動く。プロジェクトを作る・エンジンで組む・コードを書く・3人ぶん並べて試す・リリース・投稿。
-  2. **倉庫**(`depot/`): dev.yein.jp。投稿を預かり、管理者が確かめて、本番の `games/` に置く。
+  2. **yein開発ポータル**(`depot/`。コードの中では「倉庫」と呼ぶ): dev.yein.jp。投稿を預かり、管理者が確かめて、本番の `games/` に置く。
 - 11月に作った前の形(`server/` `studio/` `play-public/` `shared/` `public/` `tests/` `Tools/`)は、もう使っていない。消してはいない。前の説明は `Docs/OLD_CLAUDE_2026-11.md`。
 
 # 絶対に守る(安全)
@@ -25,10 +25,12 @@
 | `hub/engine/` | エンジンの「動かす部品」(`engine.js` `engine.css`)。ゲームのフォルダに写される |
 | `hub/public/` | Hub の画面(素の HTML/CSS/JS。ビルドなし) |
 | `hub/runtime/` | 本番からの写し(`yein-sdk.js` `game-base.css` `rule-base.css` と作り方の説明) |
+| `hub/runtime/yein-assets.js` | 共通の素材(トランプ・サイコロ・チップ)を描く部品。ゲームは `/yein-assets.js` で読む。**本番の `public/yein-assets.js` と同じ中身にしておく**(ここを直したら、本番にも写す) |
 | `hub/templates/` | コードのひな形 |
 | `hub/mcp.mjs` | AI から Hub を使うための入口(MCP。stdio) |
 | `hub/tools/make-assets.mjs` | トランプ・サイコロ・チップの絵を作る(Hub の起動のたびに `hub/assets/` へ。git には入れない) |
 | `hub/tools/make-dist.mjs` | Node.js 入りの配る zip を作る(`make-hub-zip.bat`) |
+| `hub/version.json` | Hub の版。公開している git のこのファイルを、Hub が「新しい版の知らせ」に使う。`hub.mjs` の `VERSION` と同じ数にする |
 | `depot/depot.mjs` | 倉庫のサーバー。ログイン(本番 yein に確かめる)・小分けの受け取り・審査・掲載 |
 | `Docs/` | `REDESIGN.md`(設計)・`PROGRESS.md`(やったこと。先頭が最新)・`DECISIONS.md`(決めたこと) |
 

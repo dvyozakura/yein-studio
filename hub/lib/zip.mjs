@@ -11,7 +11,7 @@ export function safeName(name) {
 }
 const dosTime = (d) => ({ time: (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), date: (Math.max(0, d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate() });
 
-// entries: [{ name: "a/b.txt", data: Buffer, mtime?: ms }]
+// entries: [{ name: "a/b.txt", data: Buffer, mtime?: ms, mode?: 0o755 }]
 export function zipFiles(entries) {
   const parts = [], central = [];
   let offset = 0;
@@ -28,7 +28,9 @@ export function zipFiles(entries) {
     head.writeUInt16LE(time, 10); head.writeUInt16LE(date, 12); head.writeUInt32LE(crc, 14); head.writeUInt32LE(body.length, 18); head.writeUInt32LE(raw.length, 22); head.writeUInt16LE(name.length, 26);
     parts.push(head, name, body);
     const c = Buffer.alloc(46);
-    c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0800, 8); c.writeUInt16LE(store ? 0 : 8, 10);
+    // mode があれば Unix の印を付ける（Mac でひらいたとき、実行できるように）
+    c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(e.mode ? (3 << 8) | 20 : 20, 4); if (e.mode) c.writeUInt32LE(((0o100000 | (e.mode & 0o777)) << 16) >>> 0, 38);
+     c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0800, 8); c.writeUInt16LE(store ? 0 : 8, 10);
     c.writeUInt16LE(time, 12); c.writeUInt16LE(date, 14); c.writeUInt32LE(crc, 16); c.writeUInt32LE(body.length, 20); c.writeUInt32LE(raw.length, 24); c.writeUInt16LE(name.length, 28); c.writeUInt32LE(offset, 42);
     central.push(c, name);
     offset += 30 + name.length + body.length;

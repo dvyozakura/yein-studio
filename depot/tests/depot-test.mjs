@@ -164,6 +164,18 @@ try {
     r = await fetch(depot.url + "/download/yein-hub-win-x64.zip"); const got = Buffer.from(await r.arrayBuffer());
     ok(r.status === 200 && got.equals(d.zip) && (r.headers.get("content-disposition") || "").includes("attachment"), "置いた zip を受け取れる");
     page = await (await fetch(depot.url + "/")).text(); ok(page.includes("yein Hub 9.9.9 を受け取る") && page.includes('href="/download/yein-hub-win-x64.zip"'), "入口のページに、受け取るリンクが出る");
+    const { buildMacDist } = await import("../../hub/tools/make-dist.mjs");
+    const mac = buildMacDist({ version: "9.9.9" }); const macEntries = unzip(mac.zip);
+    const cmd = macEntries.find((e) => e.name === "yein-hub/start-hub.command");
+    ok(cmd && cmd.data.toString("utf8").startsWith("#!/bin/bash") && cmd.data.toString("utf8").includes("SHASUMS256.txt") && !macEntries.some((e) => e.name.endsWith("node.exe")) && macEntries.some((e) => e.name === "yein-hub/hub/hub.mjs"), "Mac 用の zip に、起動用のスクリプトと Hub 本体が入る");
+    { const b = mac.zip; let at = b.length - 22; while (b.readUInt32LE(at) !== 0x06054b50) at--; let q = b.readUInt32LE(at + 16), mode = 0; for (let i = 0; i < b.readUInt16LE(at + 10); i++) { const nl = b.readUInt16LE(q + 28), nm = b.subarray(q + 46, q + 46 + nl).toString("utf8"); if (nm === "yein-hub/start-hub.command") mode = (b.readUInt32LE(q + 38) >>> 16) & 0o777; q += 46 + nl + b.readUInt16LE(q + 30) + b.readUInt16LE(q + 32); } ok(mode === 0o755, "起動用のスクリプトに、実行できる印が付く"); }
+    fs.writeFileSync(path.join(dl, "yein-hub-mac.zip"), mac.zip);
+    r = await fetch(depot.url + "/download/yein-hub-mac.zip"); ok(r.status === 200 && Buffer.from(await r.arrayBuffer()).equals(mac.zip), "Mac 用の zip も受け取れる");
+    page = await (await fetch(depot.url + "/")).text(); ok(page.includes('href="/download/yein-hub-mac.zip"'), "入口のページに、Mac 用のリンクも出る");
+    r = await fetch(depot.url + "/favicon.svg"); const fav = await r.text();
+    ok(r.status === 200 && (r.headers.get("content-type") || "").includes("svg") && fav.startsWith("<svg"), "タブに出る印（favicon）が返る");
+    r = await fetch(depot.url + "/favicon.ico"); ok(r.status === 200, "favicon.ico でも返る");
+    page = await (await fetch(depot.url + "/")).text(); ok(page.includes("<title>yein開発ポータル</title>") && page.includes('rel="icon"'), "入口のページの名前は「yein開発ポータル」");
     r = await fetch(depot.url + "/download/../depot.json"); ok(r.status === 404, "受け取り口から、ほかのファイルは出さない");
   }
 } catch (e) { failN++; console.error("テストの途中で止まりました:", e); }

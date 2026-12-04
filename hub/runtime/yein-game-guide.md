@@ -480,3 +480,25 @@ const r = await yein.achievements.unlock("secret"); // → { ok, unlocked, alrea
 
 ### 人に伝える「寝る前の 3 つ」
 設定ファイルを `.claude\settings.json` へ移動／PC のスリープを切る／ゲームフォルダで `powershell -ExecutionPolicy Bypass -File .\overnight.ps1 -Hours 8`。朝は `Docs\PROGRESS.md` の先頭と `Docs\QUESTIONS.md`、`enabled: false` を外すのは人
+
+## 共通の素材（トランプ・サイコロ・チップ）: `/yein-assets.js`
+トランプ・サイコロ・チップの絵は、自分で描かずに、共通の素材を使えます。`/yein-sdk.js` と同じ場所にあります（本番にも Hub にもある）。画像のファイルは要りません。
+
+```html
+<script src="/yein-sdk.js"></script>
+<script src="/yein-assets.js"></script>
+```
+
+```js
+box.innerHTML = YeinAssets.cardBox("sA");            // 幅を決めた要素の中に入れる。幅に合わせて、ふつうの絵と「小さく出す用」が切りかわる
+YeinAssets.cardHTML("h10")                           // <img class="ya-card">（文字列）。大きさは CSS で決める（縦横の比は 5:7）
+YeinAssets.cardHTML("h10", { small: true })          // 小さく出す用（数とマークが大きく、左に寄っている。重ねた手札向け）
+YeinAssets.cardHTML(null, { back: "navy" })          // 裏（pink / navy / green）
+YeinAssets.cardHTML("sA", { label: "1" })            // 数の文字だけ変える（A を 1 と書くゲーム用）
+YeinAssets.dieHTML(3)   YeinAssets.chipHTML(100)     // サイコロ・チップ（1 5 10 50 100 500 1000 5000）
+YeinAssets.code("♥", 10)                             // → "h10"（マークは s h d c か ♠♥♦♣、数は "A"〜"K" か 1〜13）
+```
+
+- カードの名前は `"sA"`（スペードのA）`"h10"` `"dK"` `"cJ"`、ジョーカーは `"joker-red"` `"joker-black"`。
+- 読めなかったとき（古い環境など）に備えるなら、`if (window.YeinAssets) { … } else { 自分の描き方 }` と書く。
+- 本番のゲーム（バカラ・ブラックジャック・UPDOWN・大富豪・ブラフ・インディアンポーカー・テキサスホールデム・チンチロ・ヨット・ルーレット・プリンコ・スロット）は、これで描いている。

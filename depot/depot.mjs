@@ -239,11 +239,13 @@ export async function startDepot({ port = process.env.PORT_DEV ?? 1001, dataDir 
   }
 
   const PAGE = fs.readFileSync(path.join(HERE, "public", "index.html"), "utf8");
+  // タブに出る印（yein の「y.」を、開発用の色にしたもの）
+  const FAVICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#2b1720"/><g transform="translate(0 -6)"><path d="M168 150 L256 300 M344 150 L230 372 Q212 404 176 404" fill="none" stroke="#fffdf9" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"/><circle cx="372" cy="356" r="30" fill="#f0527f"/></g></svg>';
   const escHtml = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const hubBox = () => {
     let meta = null; try { meta = JSON.parse(fs.readFileSync(path.join(dataDir, "downloads", "yein-hub.json"), "utf8")); } catch {}
     if (!meta || !fs.existsSync(path.join(dataDir, "downloads", "yein-hub-win-x64.zip"))) return "<p>yein Hub は、いま準備中です。使えるようになったら、ここから受け取れるようにします。</p>";
-    return `<p>yein のゲームを作るための道具です。Windows 用（Node.js を入れなくても動きます）。</p><p><a class="dl" href="/download/yein-hub-win-x64.zip">yein Hub ${escHtml(meta.version)} を受け取る（${(Number(meta.bytes) / 1024 / 1024).toFixed(0)}MB）</a></p><p>zip を全部ひらいて、「start-hub.bat」をダブルクリックします。</p>`;
+    return `<p>yein のゲームを作るための道具です。Windows 用（Node.js を入れなくても動きます）。</p><p><a class="dl" href="/download/yein-hub-win-x64.zip">yein Hub ${escHtml(meta.version)} を受け取る（${(Number(meta.bytes) / 1024 / 1024).toFixed(0)}MB）</a></p><p>zip を全部ひらいて、「start-hub.bat」をダブルクリックします。</p>${fs.existsSync(path.join(dataDir, "downloads", "yein-hub-mac.zip")) ? `<p><a href="/download/yein-hub-mac.zip">Mac 用はこちら</a>（zip をひらいて、「start-hub.command」を右クリック →「開く」）</p>` : ""}`;
   };
   const server = http.createServer(async (req, res) => {
     try {
@@ -251,14 +253,16 @@ export async function startDepot({ port = process.env.PORT_DEV ?? 1001, dataDir 
       if (url.pathname.startsWith("/api/")) return await api(req, res, url);
       if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "使えない頼み方です", "text/plain; charset=utf-8");
       // yein Hub の受け取り口（tools/make-dist.mjs --publish で置いた zip だけを出す）
-      if (url.pathname === "/download/yein-hub-win-x64.zip") {
-        const fp = path.join(dataDir, "downloads", "yein-hub-win-x64.zip");
+      if (url.pathname === "/download/yein-hub-win-x64.zip" || url.pathname === "/download/yein-hub-mac.zip") {
+        const dlName = url.pathname.slice(10);
+        const fp = path.join(dataDir, "downloads", dlName);
         let st; try { st = fs.statSync(fp); } catch { return send(res, 404, "まだ準備中です", "text/plain; charset=utf-8"); }
-        res.writeHead(200, { "Content-Type": "application/zip", "Content-Length": st.size, "Content-Disposition": 'attachment; filename="yein-hub-win-x64.zip"', "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+        res.writeHead(200, { "Content-Type": "application/zip", "Content-Length": st.size, "Content-Disposition": `attachment; filename="${dlName}"`, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
         if (req.method === "HEAD") return res.end();
         return fs.createReadStream(fp).pipe(res);
       }
-      if (url.pathname === "/") return send(res, 200, PAGE.replace("<!--HUB-->", hubBox()), "text/html; charset=utf-8", { "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" });
+      if (url.pathname === "/favicon.svg" || url.pathname === "/favicon.ico") return send(res, 200, FAVICON, "image/svg+xml", { "Cache-Control": "public, max-age=86400" });
+      if (url.pathname === "/") return send(res, 200, PAGE.replace("<!--HUB-->", hubBox()), "text/html; charset=utf-8", { "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" });
       return send(res, 404, "見つかりません", "text/plain; charset=utf-8");
     } catch (e) { if (!quiet) console.error("[depot]", e); try { if (!res.headersSent) fail(res, "倉庫の中でうまくいきませんでした", 500); else res.end(); } catch {} }
   });
@@ -275,7 +279,7 @@ if (process.argv[1] && samePath(path.resolve(process.argv[1]), fileURLToPath(imp
   loadEnv(path.join(HERE, "..", ".env"));
   try {
     const d = await startDepot();
-    console.log(`yein の倉庫 ${VERSION}`); console.log(`  場所:         ${d.url}`); console.log(`  データ:       ${d.dataDir}`);
+    console.log(`yein開発ポータル（倉庫） ${VERSION}`); console.log(`  場所:         ${d.url}`); console.log(`  データ:       ${d.dataDir}`);
     console.log(`  本番 yein:    ${process.env.YEIN_URL || "http://127.0.0.1:8789"}`); console.log(`  games フォルダ: ${process.env.YEIN_GAMES_DIR || "（決まっていません。掲載はできません）"}`); console.log(`  管理者:       ${process.env.ADMIN_LOGIN || "（決まっていません）"}`);
     const stop = () => d.close().then(() => process.exit(0)); process.on("SIGINT", stop); process.on("SIGTERM", stop);
   } catch (e) { console.error("倉庫を起動できませんでした:", e.message); process.exit(1); }

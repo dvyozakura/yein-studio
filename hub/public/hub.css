@@ -515,3 +515,8 @@ details.more[open] { display: grid; gap: 10px; }
 .lan-sub { font-size: 12px; }
 .lan-err { color: #f2c879 !important; }
 @media (max-width: 720px) { .lan-box { flex-direction: column; } }
+
+/* 新しい版の知らせ */
+.callout.update { border-color: var(--accent); margin-bottom: 16px; }
+.callout.update p { margin: 0; color: var(--ink-2); }
+.callout.update .row { display: flex; gap: 8px; }
