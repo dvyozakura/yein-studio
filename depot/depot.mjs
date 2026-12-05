@@ -42,15 +42,24 @@ export async function startDepot({ port = process.env.PORT_DEV ?? 1001, dataDir 
   const sweep = setInterval(() => { const t = now(); for (const [k, v] of hits) if (!v.some((x) => t - x < 86400000)) hits.delete(k); for (const [id, u] of uploads) if (t - u.at > LIMITS.uploadTtlMs) dropUpload(id); for (const [k, v] of Object.entries(db.tokens)) if (t - v.at > LIMITS.tokenTtlMs) delete db.tokens[k]; }, 10 * 60 * 1000); sweep.unref();
 
   // ---- 本番 yein に、ID とパスワードが合っているか聞く（パスワードは残さない）----
+  // 本番が同じ PC（127.0.0.1）のときだけ、相手の IP を CF-Connecting-IP で伝える（本番の回数制限のため）。
+  // https://yein.jp のように Cloudflare を通るときは付けない（付けると Cloudflare が 403 で断り、ログインできなくなる）。
+  const yeinIsLocal = (() => { try { const h = new URL(yeinUrl).hostname; return h === "127.0.0.1" || h === "localhost" || h === "[::1]"; } catch { return false; } })();
   async function askYein(loginId, password, ip) {
+    let status = 0;
     try {
-      const r = await fetch(yeinUrl + "/api/account/login", { method: "POST", headers: { "Content-Type": "application/json", ...(ip ? { "CF-Connecting-IP": ip } : {}) }, body: JSON.stringify({ loginId, password }), signal: AbortSignal.timeout(8000) });
+      const r = await fetch(yeinUrl + "/api/account/login", { method: "POST", headers: { "Content-Type": "application/json", ...(ip && yeinIsLocal ? { "CF-Connecting-IP": ip } : {}) }, body: JSON.stringify({ loginId, password }), signal: AbortSignal.timeout(8000) });
+      status = r.status;
       const j = await r.json();
       if (!j || j.ok === false || !j.account || !j.account.loggedIn) return { ok: false, error: (j && j.error) || "ID かパスワードがちがいます" };
       // 使い終わった本番のセッションは閉じておく（ここでは倉庫の合言葉だけ使う）
       if (j.session) fetch(yeinUrl + "/api/account/logout", { method: "POST", headers: { "Content-Type": "application/json", "X-Yein-Session": j.session }, body: "{}" }).catch(() => {});
       return { ok: true, loginId: String(j.account.loginId || loginId) };
-    } catch { return { ok: false, error: "yein につながりません。少し待ってから、もう一度ためしてください", down: true }; }
+    } catch (e) {
+      // 原因を記録に残す（ID・パスワードは書かない）。status が 0 なら届いていない、数字があれば「返事が JSON でなかった」
+      if (!quiet) console.error(`[login] 本番 yein（${yeinUrl}）に確かめられませんでした: ${status ? "返事 " + status + "（JSON でない）" : String(e?.cause?.code || e?.name || "error")}`);
+      return { ok: false, error: "yein につながりません。少し待ってから、もう一度ためしてください", down: true };
+    }
   }
 
   // ---- 途中の送信（小分け）----
