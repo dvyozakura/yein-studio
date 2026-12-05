@@ -1,6 +1,6 @@
 // yein Hub の MCP サーバー（AI から Hub を道具として使うための入口）。
 //
-//	Claude などの AI アプリが、この exe を子プロセスとして起動して使う（stdio・1行に1つの JSON-RPC）。
+//	Claude・Gemini・ChatGPT などの AI アプリが、この exe を子プロセスとして起動して使う（stdio・1行に1つの JSON-RPC）。
 //	yein-hub mcp --home <プロジェクトの置き場>   （--home が無ければ YEIN_HUB_HOME、それも無ければ書類フォルダの yein-projects）
 //	Hub の画面を開いていなくても動く。同じ「プロジェクトの置き場」を見るので、作ったものは Hub の一覧にすぐ出る。
 //

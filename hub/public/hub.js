@@ -993,17 +993,32 @@ async function mcpView(main) {
   const cfg = JSON.stringify({ mcpServers: { "yein-hub": { command: hub.node || "yein-hub", args: [hub.mcp || "mcp", "--home", hub.home] } } }, null, 2);
   const q = (x) => (/[\s"]/.test(x) ? `"${x}"` : x);
   const cli = `claude mcp add yein-hub -- ${q(hub.node || "yein-hub")} ${q(hub.mcp || "mcp")} --home ${q(hub.home)}`;
+  // ChatGPT（デスクトップアプリ・Codex）の設定は TOML。文字は JSON と同じ書き方（" と \\）で通る
+  const toml = `[mcp_servers.yein-hub]\ncommand = ${JSON.stringify(hub.node || "yein-hub")}\nargs = [${[hub.mcp || "mcp", "--home", hub.home].map((x) => JSON.stringify(x)).join(", ")}]`;
+  const codexCli = `codex mcp add yein-hub -- ${q(hub.node || "yein-hub")} ${q(hub.mcp || "mcp")} --home ${q(hub.home)}`;
   const copy = (text) => h("button", { class: "btn", type: "button", onclick: async () => { try { await navigator.clipboard.writeText(text); toast("コピーしました"); } catch { toast("コピーできませんでした。手で選んでコピーしてください", true); } } }, "コピー");
+  const block = (text) => [h("pre", { class: "code" }, text), h("div", { class: "row" }, copy(text))];
   main.append(h("div", { class: "page" }, h("div", { class: "doc", style: "max-width:760px;margin:0 auto;padding:36px 28px 64px" },
     h("section", { class: "doc-sec" }, h("h1", { style: "font-size:22px" }, "AI とつなぐ（MCP）"),
-      h("p", { class: "doc-lead" }, "Claude などの AI に、Hub を道具として使わせることができます。AI はプロジェクトを作る・ファイルを書く・設定を変える・チェックする・リリースを作る、ができます。投稿は AI にはできません（人が押します）。"),
-      h("p", { class: "doc-note" }, "AI が書きかえる前に、Hub が自動でバックアップを残します。おかしくなったら「リリース」の場面から戻せます。")),
+      h("p", { class: "doc-lead" }, "Claude・Gemini・ChatGPT などの AI に、Hub を道具として使わせることができます。AI はプロジェクトを作る・ファイルを書く・設定を変える・チェックする・リリースを作る、ができます。投稿は AI にはできません（人が押します）。"),
+      h("p", { class: "doc-note" }, "AI が書きかえる前に、Hub が自動でバックアップを残します。おかしくなったら「リリース」の場面から戻せます。"),
+      h("p", { class: "doc-note" }, "つなげるのは、このパソコンで動く AI のアプリです。ブラウザで開く AI（Web 版の ChatGPT や Gemini）からは、つなげません。")),
     h("section", { class: "doc-sec" }, h("h2", {}, "Claude のデスクトップアプリ"),
       h("p", { class: "doc-lead" }, "設定 → 開発者 → 「設定を編集」で開くファイル（claude_desktop_config.json）に、下を書き足して、アプリを開き直します。"),
-      h("pre", { class: "code" }, cfg), h("div", { class: "row" }, copy(cfg))),
+      ...block(cfg)),
     h("section", { class: "doc-sec" }, h("h2", {}, "Claude Code"),
       h("p", { class: "doc-lead" }, "黒い窓（ターミナル）で、下を1回だけ動かします。"),
-      h("pre", { class: "code" }, cli), h("div", { class: "row" }, copy(cli))),
+      ...block(cli)),
+    h("section", { class: "doc-sec" }, h("h2", {}, "Gemini（Gemini CLI）"),
+      h("p", { class: "doc-lead" }, "ホームフォルダの .gemini の中の settings.json に、下を書き足します（もう mcpServers があるときは、その中に \"yein-hub\" の所だけ足す）。そのあと Gemini CLI を開き直します。"),
+      ...block(cfg),
+      h("p", { class: "doc-note" }, "つながったかは、Gemini CLI の中で /mcp と打つと見られます。")),
+    h("section", { class: "doc-sec" }, h("h2", {}, "ChatGPT（デスクトップアプリ・Codex）"),
+      h("p", { class: "doc-lead" }, "黒い窓（ターミナル）で、下を1回だけ動かします。"),
+      ...block(codexCli),
+      h("p", { class: "doc-lead" }, "または、ホームフォルダの .codex の中の config.toml に、下を書き足します。"),
+      ...block(toml),
+      h("p", { class: "doc-note" }, "ChatGPT のデスクトップアプリと Codex は、同じ設定を使います。Web 版の ChatGPT は、このパソコンの中の道具にはつなげません。")),
     h("section", { class: "doc-sec" }, h("h2", {}, "たのみ方の例"),
       h("ul", { class: "plain" }, h("li", {}, "「yein Hub で、ババ抜きのゲームを作って」"), h("li", {}, "「my-quiz の問題を10問に増やして」"), h("li", {}, "「card-battle のチェックで出ている注意を直して」")),
       h("p", { class: "doc-note" }, "作ったものは、Hub の一覧にすぐ出ます。プレビューを開いたままにしておくと、AI が保存するたびに自動でやり直します。")))));
